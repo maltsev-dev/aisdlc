@@ -1,3 +1,4 @@
+<!-- aisdlc:domain-map-template -->
 # Domain Map
 
 This file classifies the paths of the project. The review policy uses the class.

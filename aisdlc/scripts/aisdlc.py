@@ -33,6 +33,25 @@ ROOT = find_project_root()
 TASKS_DIR = ROOT / "docs" / "tasks"
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 DOMAIN_MAP_TEMPLATE = PLUGIN_ROOT / "docs" / "architecture" / "domain-map-template.md"
+DOMAIN_MAP_MARKER = "<!-- aisdlc:domain-map-template -->"
+DOMAIN_MAP_PATH = "docs/architecture/domain-map.md"
+
+
+def domain_map_status():
+    """Return the state of the map of the paths of the project.
+
+    The function returns "missing" when the file misses. It returns
+    "template" when the file holds the marker of the template. It returns
+    "confirmed" otherwise. The function reads the map of the project. It never
+    reads the map of the plugin.
+    """
+    path = ROOT / DOMAIN_MAP_PATH
+    if not path.is_file():
+        return "missing"
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if DOMAIN_MAP_MARKER in text:
+        return "template"
+    return "confirmed"
 
 
 def ensure_project_layout():
@@ -46,7 +65,7 @@ def ensure_project_layout():
     if not TASKS_DIR.is_dir():
         TASKS_DIR.mkdir(parents=True, exist_ok=True)
         created.append(str(TASKS_DIR))
-    target = ROOT / "docs" / "architecture" / "domain-map.md"
+    target = ROOT / DOMAIN_MAP_PATH
     if not target.is_file() and DOMAIN_MAP_TEMPLATE.is_file():
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(DOMAIN_MAP_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
