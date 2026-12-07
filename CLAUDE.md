@@ -437,6 +437,8 @@ The hooks read the tool input as JSON on stdin. They exit with the code 2 when t
 
 ## The status line
 
+The plugin provides the status line. The manifest holds the key `settings` with the property `statusLine`. The settings of the project override the settings of the plugin. The command `init` writes a launcher into the project for a user who wants another status line.
+
 The terminal shows three rows under the Claude Code prompt. Every block stays on one row.
 
 | Row | Content |

@@ -76,7 +76,22 @@ The tasks and the artifacts stay in the project of the user. The folder of the p
 
 ## The status line
 
-The status line is a setting of the project. The command `init` writes the launcher of the plugin into the project. Point the setting at the launcher:
+The plugin provides the status line. The manifest declares it:
+
+```json
+"settings": {
+  "statusLine": {
+    "type": "command",
+    "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/statusline.sh\"",
+    "padding": 0,
+    "refreshInterval": 1
+  }
+}
+```
+
+The status line turns on when the plugin is enabled. The settings of the project override the settings of the plugin. A user who wants another status line sets one in `.claude/settings.json` of the project.
+
+The command `init` writes a launcher into the project. The launcher finds the plugin on the machine at every start, so it keeps working after an update of the plugin. The user points the setting of the project at the launcher:
 
 ```json
 "statusLine": {
@@ -87,7 +102,7 @@ The status line is a setting of the project. The command `init` writes the launc
 }
 ```
 
-The launcher finds the plugin on the machine at every start. The path of the plugin holds the version, so the launcher looks for it. The status line reads the task of the session from the project.
+The status line reads the task of the session from the project.
 
 ## The policy
 
