@@ -173,8 +173,16 @@ def blockers_for(changes, target, remove=(), damage=()):
 
     aisdlc.ROOT = TEMP
     aisdlc.TASKS_DIR = TEMP / "docs" / "tasks"
-    with contextlib.redirect_stdout(io.StringIO()):
-        return gate.check_transition(TASK, target)
+    previous = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = str(TEMP)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            return gate.check_transition(TASK, target)
+    finally:
+        if previous:
+            os.environ["CLAUDE_PROJECT_DIR"] = previous
+        else:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
 
 
 def find_bash():
