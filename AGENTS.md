@@ -392,7 +392,7 @@ python aisdlc/scripts/phase-gate.py report             # the same report for the
 python aisdlc/scripts/route-task.py --text "<the request>" --task TASK-001 --write
 python aisdlc/scripts/advance-state.py TASK-001 design approved --actor <name> --approved-by <name> --arm-next
 python aisdlc/scripts/reply.py TASK-001                # the two lines of the footer
-bash aisdlc/scripts/create-worktree.sh TASK-001       # the worktree on the branch task/TASK-001
+bash aisdlc/scripts/create-worktree.sh TASK-001       # the worktree on the branch task/TASK-001. The command calls the task CLI.
 python aisdlc/scripts/task.py list                    # the tasks and their sessions
 python aisdlc/scripts/task.py init                    # prepare the project: the tasks, the domain map, the status line
 python aisdlc/scripts/task.py current                 # the task of this session
@@ -400,7 +400,11 @@ python aisdlc/scripts/task.py status                  # one line about the task 
 python aisdlc/scripts/task.py use TASK-001            # bind this session to the task
 python aisdlc/scripts/task.py unuse                  # remove the binding of this session
 python aisdlc/scripts/task.py sessions                # the sessions of the project
-python aisdlc/scripts/task.py new "<the request>"     # create the task
+python aisdlc/scripts/task.py new "<the request>"     # create the task, the branch, and the worktree
+python aisdlc/scripts/task.py worktree TASK-001       # create the branch and the worktree of the task
+python aisdlc/scripts/task.py sync TASK-001            # merge the trunk into the branch of the task
+python aisdlc/scripts/task.py ff TASK-001 <BRANCH>     # move the branch of the task to the branch of the agent
+python aisdlc/scripts/task.py git TASK-001             # the state of the branch of the task
 python aisdlc/scripts/task.py open TASK-001           # start a session on the task
 ```
 
@@ -564,7 +568,11 @@ The agent never writes an approval into an artifact. Only the user approves. The
 ## Git rules
 
 - Read-only git is always allowed.
-- The implementer works in a worktree on the branch `task/<TASK-ID>`.
-- The worktree lives in `.worktrees/<TASK-ID>`. The folder never enters the git.
+- The command `task.py new` creates the branch `task/<TASK-ID>` and the worktree `.worktrees/<TASK-ID>`. The folder never enters the git.
+- The implementer agent works in the worktree of the harness. It merges the branch of the task before the step: `git merge --ff-only task/<TASK-ID>`.
+- The parent moves the branch of the task after the step: `task.py ff <TASK-ID> worktree-agent-<id>`. The move must be a fast-forward.
+- The command `task.py sync <TASK-ID>` merges the trunk into the branch of the task. It runs before every step and before the review.
+- The agent resolves a conflict inside the step. It records the file, the two sides, and the choice. It never discards a side to make the merge succeed.
+- A conflict that changes the meaning of the requirement stops the step. The user decides.
 - The agent never merges a branch and never pushes to a protected branch.
-- The user reads the diff. The agent does not write the commit message for the user.
+- The user merges the branch of the task into the trunk. The user reads the diff. The agent does not write the commit message for the user.

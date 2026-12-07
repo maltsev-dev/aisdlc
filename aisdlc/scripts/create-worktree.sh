@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Creates a git worktree for a task. The script never removes anything.
+# Creates the git worktree of a task. The script never removes anything.
+#
+# The script calls the task CLI. The CLI holds the rule. The script holds the
+# documented interface of the command.
 set -euo pipefail
 
 task="${1:-}"
@@ -10,13 +13,15 @@ if [ -z "$task" ]; then
   exit 2
 fi
 
-root="$(git rev-parse --show-toplevel)"
-branch="task/$task"
+script_dir="$(cd "$(dirname "$0")" && pwd)"
 
-if git rev-parse --verify "$branch" >/dev/null 2>&1; then
-  echo "create-worktree: the branch $branch exists" >&2
-  exit 1
+if command -v python3 >/dev/null 2>&1; then
+  python_bin="python3"
+elif command -v python >/dev/null 2>&1; then
+  python_bin="python"
+else
+  echo "create-worktree: the command python3 or python is missing" >&2
+  exit 2
 fi
 
-git worktree add ".worktrees/$task" -b "$branch"
-echo "create-worktree: created .worktrees/$task on $branch"
+exec "$python_bin" "$script_dir/task.py" worktree "$task"

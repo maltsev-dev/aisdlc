@@ -11,6 +11,10 @@ Usage:
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py use <TASK-ID>
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py unuse
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py new "<the request>" [--type TYPE] [--size SIZE]
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py worktree <TASK-ID>
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py sync <TASK-ID>
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py ff <TASK-ID> <SOURCE-BRANCH>
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py git <TASK-ID>
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py open <TASK-ID>
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py start <TASK-ID>
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py attach <TASK-ID>
@@ -32,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aisdlc  # noqa: E402
 import session as session_store  # noqa: E402
 import store  # noqa: E402
+import worktree as worktree_store  # noqa: E402
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 TASK_ID_PATTERN = re.compile(r"^TASK-(\d+)$")
@@ -193,6 +198,8 @@ def create_task(title=None, task_type=None, size=None):
 
     state_path = task_dir / "state.json"
     store.write_state_atomic(state_path, state)
+
+    worktree_store.ensure_worktree(task_id)
 
     if task_type or size:
         args = [sys.executable, str(Path(__file__).resolve().parent / "route-task.py")]
@@ -447,6 +454,8 @@ def command_new(args):
     task_id = state["task_id"]
     print(f"task: {task_id} created")
     print(f"title: {state['title']}")
+    print(f"branch: {worktree_store.branch_of(task_id)}")
+    print(f"worktree: {worktree_store.WORKTREE_DIR}/{task_id}")
     if args.type or args.size:
         routing = state.get("routing") or {}
         print(f"type: {routing.get('type', '')}")
@@ -455,6 +464,65 @@ def command_new(args):
         print(f"next: /aisdlc:route {task_id}")
     else:
         print(f"next: /aisdlc:route {task_id} {state['title']}")
+    return 0
+
+
+def command_worktree(args):
+    """Create the branch and the worktree of the task when they miss."""
+    result = worktree_store.ensure_worktree(args.task_id)
+    if result["status"] == "failed":
+        print(f"task: the worktree of the task '{args.task_id}' failed ({result['message']})", file=sys.stderr)
+        return 1
+    print(f"task: the worktree '{result['path']}' holds the branch '{result['branch']}'")
+    return 0
+
+
+def command_sync(args):
+    """Merge the trunk branch into the branch of the task."""
+    result = worktree_store.sync(args.task_id)
+    if result["status"] == "conflict":
+        print(f"task: the trunk '{result['trunk']}' and the task '{args.task_id}' conflict", file=sys.stderr)
+        for name in result["conflicts"]:
+            print(f"  {name}", file=sys.stderr)
+        print("task: the agent resolves the conflict and records the resolution", file=sys.stderr)
+        return 3
+    if result["status"] == "failed":
+        print(f"task: the sync of the task '{args.task_id}' failed ({result['message']})", file=sys.stderr)
+        return 1
+    print(f"task: the branch of the task '{args.task_id}' holds the trunk '{result['trunk']}'")
+    if result["remote_ahead"]:
+        print(
+            f"task: the remote holds {result['remote_ahead']} commit(s) that the local trunk lacks. "
+            "Run git pull before the merge.",
+            file=sys.stderr,
+        )
+    return 0
+
+
+def command_ff(args):
+    """Move the branch of the task to the source branch."""
+    result = worktree_store.fast_forward(args.task_id, args.source)
+    if result["status"] == "failed":
+        print(f"task: the fast-forward of the task '{args.task_id}' failed ({result['message']})", file=sys.stderr)
+        return 1
+    print(f"task: the branch of the task '{args.task_id}' holds '{args.source}'")
+    return 0
+
+
+def command_git(args):
+    """Print the git state of the task."""
+    info = worktree_store.state(args.task_id)
+    print(f"branch: {info['branch']}")
+    print(f"worktree: {info['path']}")
+    print(f"trunk: {info['trunk']}")
+    print(f"ahead: {info['ahead']}")
+    print(f"behind: {info['behind']}")
+    if info["remote_ahead"]:
+        print(f"remote ahead: {info['remote_ahead']}")
+    if info["merge_in_progress"]:
+        print("merge: in progress")
+    for name in info["conflicts"]:
+        print(f"conflict: {name}")
     return 0
 
 
@@ -556,6 +624,23 @@ def main():
     new.add_argument("--type", default=None)
     new.add_argument("--size", default=None)
     new.set_defaults(func=command_new)
+
+    worktree_parser = subparsers.add_parser("worktree", help="Create the branch and the worktree of the task.")
+    worktree_parser.add_argument("task_id")
+    worktree_parser.set_defaults(func=command_worktree)
+
+    sync_parser = subparsers.add_parser("sync", help="Merge the trunk branch into the branch of the task.")
+    sync_parser.add_argument("task_id")
+    sync_parser.set_defaults(func=command_sync)
+
+    ff_parser = subparsers.add_parser("ff", help="Move the branch of the task to the source branch.")
+    ff_parser.add_argument("task_id")
+    ff_parser.add_argument("source")
+    ff_parser.set_defaults(func=command_ff)
+
+    git_parser = subparsers.add_parser("git", help="Print the git state of the task.")
+    git_parser.add_argument("task_id")
+    git_parser.set_defaults(func=command_git)
 
     opener = subparsers.add_parser("open", help="Start a session for a task.")
     opener.add_argument("task_id")

@@ -17,8 +17,15 @@ You implement exactly one step of the approved plan. You work in the worktree of
 
 - Write the tests of the step before the code.
 - Make the smallest change that satisfies the criterion.
+- Merge the branch of the task before the step: `git merge --ff-only task/<TASK-ID>`. The command gives the work of the previous steps.
 - Run the check command of the step.
 - Record the real result of every command.
+
+## Conflicts
+
+The agent resolves a conflict inside the step. The agent reads both sides of the conflict. The agent records the file, the two sides, and the choice in `06-implement.md`.
+
+A conflict that changes the meaning of the requirement ends the step. The agent stops and reports. The phase moves to `review_required` and the user decides.
 
 ## Forbidden
 
@@ -26,6 +33,9 @@ You implement exactly one step of the approved plan. You work in the worktree of
 - Do not change the design or the public contract.
 - Do not touch the files outside the scope of the step.
 - Do not merge the branch. Do not push to a protected branch.
+- Do not merge the trunk. The parent syncs the branch of the task.
+- Do not take a side of a conflict with `--ours` or `--theirs` without reading both sides.
+- Do not drop a file to make a merge succeed.
 - Do not report a success without the command result.
 
 ## Result format

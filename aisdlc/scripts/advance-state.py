@@ -6,7 +6,7 @@ writing the state of the same task at the same time. The write replaces the
 old file in one step.
 
 Usage:
-    python aisdlc/scripts/advance-state.py <TASK-ID> <phase> <status> [--actor NAME] [--approved-by NAME] [--notes TEXT] [--arm-next]
+    python aisdlc/scripts/advance-state.py <TASK-ID> <phase> <status> [--actor NAME] [--approved-by NAME] [--commit SHA] [--notes TEXT] [--arm-next]
 """
 
 import argparse
@@ -103,6 +103,7 @@ def main():
     parser.add_argument("status", choices=aisdlc.STATUSES)
     parser.add_argument("--actor", default="agent")
     parser.add_argument("--approved-by", default=None)
+    parser.add_argument("--commit", default=None)
     parser.add_argument("--notes", default="")
     parser.add_argument("--arm-next", action="store_true")
     args = parser.parse_args()
@@ -174,6 +175,8 @@ def main():
             if args.approved_by:
                 phase["approved_by"] = args.approved_by
                 phase["approved_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            if args.commit:
+                phase["commit"] = args.commit
             if args.notes:
                 phase["notes"] = args.notes
 

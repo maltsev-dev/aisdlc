@@ -367,6 +367,117 @@ def check_project_root():
     return errors
 
 
+def git_run(args, cwd):
+    """Run a git command in the folder. Return the result of the command."""
+    return subprocess.run(
+        ["git", *args],
+        cwd=str(cwd),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
+def make_git_project():
+    """Create a git project with one commit. Return the path of the project."""
+    project = Path(tempfile.mkdtemp(prefix="aisdlc-git-"))
+    git_run(["init", "-q"], project)
+    git_run(["symbolic-ref", "HEAD", "refs/heads/main"], project)
+    (project / "README.md").write_text("first\n", encoding="utf-8")
+    git_run(["add", "."], project)
+    git_run(["-c", "user.email=test@example.com", "-c", "user.name=test",
+             "commit", "-q", "-m", "first"], project)
+    return project
+
+
+def run_task_cli(args, cwd):
+    """Run the task CLI in the folder. Return the result of the command."""
+    environment = dict(os.environ)
+    environment.pop("CLAUDE_PROJECT_DIR", None)
+    return subprocess.run(
+        [sys.executable, str(SCRIPTS / "task.py"), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=str(cwd),
+        env=environment,
+    )
+
+
+def check_worktree():
+    """Check TC-12. The command creates the branch and the worktree of the task."""
+    errors = []
+    project = make_git_project()
+
+    result = run_task_cli(["new", "The task with a worktree"], project)
+    if result.returncode != 0:
+        shutil.rmtree(project, ignore_errors=True)
+        return [f"TC-12: the command new failed ({result.stderr.strip()})"]
+
+    worktree = project / ".worktrees" / "TASK-001"
+    if not worktree.is_dir():
+        errors.append("TC-12: the command created no worktree for the task")
+
+    check = git_run(["rev-parse", "--verify", "--quiet", "task/TASK-001"], project)
+    if check.returncode != 0:
+        errors.append("TC-12: the command created no branch for the task")
+
+    listing = git_run(["worktree", "list"], project)
+    if "task/TASK-001" not in listing.stdout:
+        errors.append("TC-12: the git holds no worktree for the branch of the task")
+
+    result = run_task_cli(["worktree", "TASK-001"], project)
+    if result.returncode != 0:
+        errors.append(f"TC-12: the command worktree failed on the second call ({result.stderr.strip()})")
+
+    listing = git_run(["worktree", "list"], project)
+    if listing.stdout.count("task/TASK-001") != 1:
+        errors.append("TC-12: the second call created a second worktree for the task")
+
+    shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
+def check_sync():
+    """Check TC-13. The command syncs the branch of the task and reports a conflict."""
+    errors = []
+    project = make_git_project()
+
+    result = run_task_cli(["new", "The task with a conflict"], project)
+    if result.returncode != 0:
+        shutil.rmtree(project, ignore_errors=True)
+        return [f"TC-13: the command new failed ({result.stderr.strip()})"]
+
+    worktree = project / ".worktrees" / "TASK-001"
+
+    (project / "file.txt").write_text("trunk\n", encoding="utf-8")
+    git_run(["add", "."], project)
+    git_run(["-c", "user.email=test@example.com", "-c", "user.name=test",
+             "commit", "-q", "-m", "the trunk"], project)
+
+    (worktree / "file.txt").write_text("task\n", encoding="utf-8")
+    git_run(["add", "."], worktree)
+    git_run(["-c", "user.email=test@example.com", "-c", "user.name=test",
+             "commit", "-q", "-m", "the task"], worktree)
+
+    result = run_task_cli(["sync", "TASK-001"], project)
+    if result.returncode != 3:
+        errors.append(
+            f"TC-13: the command sync returned the code {result.returncode}. The test expects the code 3"
+        )
+    if "file.txt" not in result.stderr:
+        errors.append(f"TC-13: the command sync named no conflicted file. The output: {result.stderr.strip()}")
+
+    result = run_task_cli(["git", "TASK-001"], project)
+    if "conflict: file.txt" not in result.stdout:
+        errors.append(f"TC-13: the command git named no conflicted file. The output: {result.stdout.strip()}")
+
+    shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
 def main():
     fixture.build(TEMP, FIRST_TASK)
 
@@ -383,6 +494,8 @@ def main():
         check_list,
         check_front_matter,
         check_project_root,
+        check_worktree,
+        check_sync,
     ]:
         errors.extend(check())
 
@@ -395,7 +508,7 @@ def main():
         print(f"test-task-cli: FAILED ({len(errors)} errors)")
         return 1
 
-    print("test-task-cli: OK (11 cases)")
+    print("test-task-cli: OK (13 cases)")
     return 0
 
 

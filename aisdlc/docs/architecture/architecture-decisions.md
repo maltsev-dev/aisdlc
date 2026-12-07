@@ -86,9 +86,9 @@
 
 **Context:** A long implementation touches many files. The main working directory must stay clean.
 
-**Decision:** The implementer runs in a worktree on the branch `task/<TASK-ID>`. The agent merges nothing.
+**Decision:** The command `task.py new` creates the branch `task/<TASK-ID>` and the worktree `.worktrees/<TASK-ID>`. The implementer runs in the worktree of the harness on the branch `worktree-agent-<id>`. The agent merges the branch of the task before the step. The parent moves the branch of the task to the branch of the agent after the step. The agent merges nothing.
 
-**Consequences:** The parallel branches of the plan do not conflict. The user merges.
+**Consequences:** The parallel branches of the plan do not conflict. The steps of the task accumulate in one branch. The user merges.
 
 ## ADR-0010: The context of a phase stays clean
 
@@ -109,3 +109,13 @@
 **Decision:** The status `queued` means that the phase is armed. The phase waits for its trigger. The script `advance-state.py` arms the next phase with the flag `--arm-next`. The hook `skill-gate.py` marks the phase as running when the trigger fires. The script `reply.py` prints the two lines of the footer. The agent pastes the output of the script.
 
 **Consequences:** The two lines of the footer always agree. The status `in_progress` means that the phase runs now. The script holds the truth about the next command.
+
+## ADR-0012: The branch of the task follows the trunk
+
+**Status:** accepted
+
+**Context:** The trunk moves while a task runs. The branch of the task drifts from it. The conflict grows with every step. The merge at the end becomes a large conflict. The state of the branch drifts from the file of the task.
+
+**Decision:** The command `task.py sync <TASK-ID>` merges the trunk into the branch `task/<TASK-ID>` before every step of the phase `implement` and before the review. The merge happens in the worktree `.worktrees/<TASK-ID>`. The agent resolves a conflict and records the resolution. The user merges the branch of the task into the trunk. The agent never pushes. The command `task.py git <TASK-ID>` reads the state of the branch from the git. The file of the task holds no copy of that state.
+
+**Consequences:** The conflict stays small. The review reads a branch that holds the trunk. The merge of the user is a fast-forward when the trunk stands still. The state of the branch never drifts from the git.

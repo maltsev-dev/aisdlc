@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 .worktrees/
+.claude/worktrees/
 .claude/aisdlc/
 .claude/aisdlc-dev-mode
 docs/tasks/
