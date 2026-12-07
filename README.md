@@ -208,7 +208,7 @@ repository/
 
 ## The protection
 
-Three hooks hold the protection. The harness calls them on every event. The agent cannot skip them.
+Four hooks hold the protection. The harness calls them on every event. The agent cannot skip them.
 
 | Hook | Event | What it blocks |
 |---|---|---|
@@ -286,4 +286,4 @@ The command `init` prepares the project of the user. It creates `docs/tasks/`, `
 - The architecture judge has no calibration set. Its accuracy is unmeasured.
 - The rule that invalidates the dependent phases after a change of an approved artifact stays open.
 - The framework adds no deterministic architecture test. The rules ARCH-001 and ARCH-002 rest on the judge.
-- The `CLAUDE.md` at the plugin root is not loaded as the context of the plugin. The validator warns about it. The policy reaches the agents through `aisdlc/docs/architecture/engineering-principles.md`.
+- The plugin root holds no instruction file. The plugin loads no context of the repository. The policy reaches the agents through `aisdlc/docs/architecture/engineering-principles.md`.
