@@ -1,0 +1,19 @@
+{
+  "type": "bugfix",
+  "label": "Bug fix",
+  "keywords": [
+    "fix", "bug", "crash", "regression", "error", "broken", "hotfix", "fails",
+    "баг", "ошибк", "не работает", "починить", "падает", "исправить"
+  ],
+  "required_phases": ["research", "qa-plan"],
+  "skipped_phases": ["design"],
+  "phase_notes": {
+    "research": "The research runs blind. The agent receives the symptom, not the goal.",
+    "qa-plan": "The QA plan holds the regression scenarios only.",
+    "implement": "The first step writes the failing test that reproduces the defect."
+  },
+  "specializations": {
+    "backend": ["api", "database", "migration", "queue", "worker", "бэкенд"],
+    "frontend": ["ui", "component", "css", "browser", "фронтенд"]
+  }
+}

@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Checks the artifacts of every task.
+
+The script checks the front-matter, the required sections, and the source links.
+Every message carries the rule that it breaks and the form that passes.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import aisdlc  # noqa: E402
+
+HEADER_KEYS = ["phase", "task", "inputs", "status", "approved_by"]
+
+
+def normalize(value):
+    """Return the name of the approver. Return None when the value holds no name."""
+    if value is None:
+        return None
+    text = str(value).strip().strip("'\"")
+    if text in ["", "null", "None"]:
+        return None
+    return text
+
+
+def check_task(task_dir):
+    errors = []
+    state = aisdlc.load_state(task_dir)
+    if state is None:
+        return [f"{task_dir.name}: the file state.json is missing or invalid. The rule: the task holds a readable state.json"]
+
+    phases = state.get("phases", {})
+    for phase_name, file_names in aisdlc.ARTIFACTS.items():
+        phase = phases.get(phase_name, {})
+        status = phase.get("status")
+
+        if status == "skipped":
+            continue
+
+        for file_name in file_names:
+            path = aisdlc.artifact_path(task_dir, file_name)
+            if status in ["pending", "blocked", "in_progress"]:
+                if path.is_file() and path.stat().st_size == 0:
+                    errors.append(
+                        f"{task_dir.name}: the file '{file_name}' is empty. "
+                        f"The rule: a phase in progress holds a draft of its artifact"
+                    )
+                if not path.is_file():
+                    continue
+            elif not path.is_file():
+                errors.append(
+                    f"{task_dir.name}: the file '{file_name}' is missing. "
+                    f"The rule: the phase '{phase_name}' owns the file '{file_name}'. "
+                    f"It must exist when the phase leaves the status 'pending'"
+                )
+                continue
+
+            text = path.read_text(encoding="utf-8")
+            meta = aisdlc.read_front_matter(path)
+            if not meta:
+                errors.append(
+                    f"{task_dir.name}: the file '{file_name}' has no front-matter. "
+                    f"The header holds the keys {', '.join(HEADER_KEYS)}"
+                )
+                continue
+
+            if meta.get("phase") != phase_name:
+                errors.append(
+                    f"{task_dir.name}: the file '{file_name}' declares the phase '{meta.get('phase')}'. "
+                    f"The rule: the header names the phase that owns the file. The phase is '{phase_name}'"
+                )
+            if meta.get("task") != task_dir.name:
+                errors.append(
+                    f"{task_dir.name}: the file '{file_name}' declares the task '{meta.get('task')}'. "
+                    f"The rule: the header names the task of the directory. The task is '{task_dir.name}'"
+                )
+
+            front_status = meta.get("status")
+            expected_status = "approved" if status in ["approved", "completed"] else "draft"
+            if front_status not in ["draft", "approved"]:
+                errors.append(
+                    f"{task_dir.name}: the file '{file_name}' has the unknown status '{front_status}'. "
+                    f"The rule: the status of the header is 'draft' or 'approved'"
+                )
+            elif front_status != expected_status:
+                errors.append(
+                    f"{task_dir.name}: the file '{file_name}' holds the status '{front_status}'. "
+                    f"The phase '{phase_name}' has the status '{status}'. "
+                    f"The rule: the header mirrors the status of the phase. The test expects '{expected_status}'"
+                )
+            expected_by = normalize(phase.get("approved_by"))
+            if normalize(meta.get("approved_by")) != expected_by:
+                errors.append(
+                    f"{task_dir.name}: the file '{file_name}' holds the approved_by "
+                    f"'{meta.get('approved_by')}'. The phase '{phase_name}' holds '{expected_by}'. "
+                    f"The rule: the header names the approver of the phase"
+                )
+
+            sections = aisdlc.find_sections(text)
+            required_sections = aisdlc.REQUIRED_SECTIONS.get(file_name, [])
+            for required in required_sections:
+                if required not in sections:
+                    errors.append(
+                        f"{task_dir.name}: the file '{file_name}' lacks '{required}'. "
+                        f"The rule: the file holds the sections {', '.join(required_sections)}"
+                    )
+
+    return errors
+
+
+SUGGESTION_PATTERN = re.compile(
+    r"\b(should|recommend|propose|suggest|better to|ought to|we can|let us)\b", re.IGNORECASE
+)
+
+
+def check_research_blindness(task_dir):
+    """Check that the research artifact holds facts and no proposals."""
+    errors = []
+    path = task_dir / "02-research.md"
+    if not path.is_file():
+        return errors
+    text = path.read_text(encoding="utf-8")
+    facts = aisdlc.section_text(text, "## Facts")
+    if not facts:
+        return errors
+    for line in facts.splitlines():
+        match = SUGGESTION_PATTERN.search(line)
+        if match:
+            errors.append(
+                f"{task_dir.name}: the research artifact holds a proposal in the word '{match.group(0)}'. "
+                f"The rule: the section '## Facts' holds the facts of the live code. It never proposes a solution"
+            )
+    return errors
+
+
+def check_sources(task_dir):
+    errors = []
+    research = task_dir / "02-research.md"
+    if not research.is_file():
+        return errors
+    text = research.read_text(encoding="utf-8")
+    for rel_path, line in aisdlc.SOURCE_PATTERN.findall(text):
+        target = task_dir.parent.parent.parent / rel_path
+        if not target.is_file():
+            errors.append(
+                f"{task_dir.name}: the source '{rel_path}' does not exist. "
+                f"The rule: every fact carries a `path:line` link to a live file"
+            )
+            continue
+        lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+        number = int(line)
+        if number < 1 or number > len(lines):
+            errors.append(
+                f"{task_dir.name}: the source '{rel_path}:{number}' has no such line. "
+                f"The file holds {len(lines)} lines"
+            )
+    return errors
+
+
+def main():
+    tasks = aisdlc.find_tasks()
+    if not tasks:
+        print("validate-artifacts: no task found")
+        return 0
+
+    errors = []
+    for task_dir in tasks:
+        errors.extend(check_task(task_dir))
+        errors.extend(check_research_blindness(task_dir))
+        errors.extend(check_sources(task_dir))
+
+    for error in errors:
+        print(f"ERROR: {error}")
+
+    if errors:
+        print(f"validate-artifacts: FAILED ({len(errors)} errors)")
+        return 1
+
+    print(f"validate-artifacts: OK ({len(tasks)} tasks)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

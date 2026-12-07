@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+"""Checks the phase gate against the scenarios of the QA plan.
+
+The script holds the cases TC-01 to TC-05 of the task TASK-001.
+It copies the project to a temporary directory.
+It changes the state of the task for every case.
+It reads the blockers that the gate returns.
+It uses the standard library only.
+"""
+
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+sys.path.insert(0, str(SCRIPTS))
+import aisdlc  # noqa: E402
+
+TASK = "TASK-001"
+
+spec = importlib.util.spec_from_file_location("phase_gate", SCRIPTS / "phase-gate.py")
+gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate)
+
+spec = importlib.util.spec_from_file_location("advance_state", SCRIPTS / "advance-state.py")
+advance = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(advance)
+
+TEMP = None
+PRISTINE = None
+
+
+def copy_project():
+    """Copy the project to a temporary directory. Return the path of the copy."""
+    temp = Path(tempfile.mkdtemp(prefix="aisdlc-test-"))
+    shutil.copytree(
+        aisdlc.ROOT,
+        temp,
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns(".git", ".worktrees", "__pycache__"),
+    )
+    return temp
+
+
+def prepare():
+    """Copy the project and the fixture task. Return the path of the task."""
+    temp = copy_project()
+    task_dir = temp / "docs" / "tasks" / TASK
+    if not task_dir.is_dir():
+        shutil.rmtree(temp, ignore_errors=True)
+        return None, None
+
+    remove_other_tasks(temp)
+
+    pristine = temp / "pristine" / TASK
+    pristine.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(task_dir, pristine)
+    return temp, pristine
+
+
+def remove_other_tasks(temp):
+    """Remove every task but the fixture. The validators read the other tasks."""
+    tasks_dir = temp / "docs" / "tasks"
+    for task_dir in tasks_dir.iterdir():
+        if task_dir.name != TASK:
+            shutil.rmtree(task_dir, ignore_errors=True)
+
+
+def restore_task():
+    """Copy the fixture task back. Return the path of the task."""
+    task_dir = TEMP / "docs" / "tasks" / TASK
+    if task_dir.is_dir():
+        shutil.rmtree(task_dir)
+    shutil.copytree(PRISTINE, task_dir)
+    return task_dir
+
+
+def write_state(task_dir, changes):
+    """Write the state of the fixture task. The function applies the changes."""
+    path = task_dir / "state.json"
+    state = json.loads(path.read_text(encoding="utf-8"))
+    changes(state)
+    path.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    sync_artifacts(task_dir, state)
+
+
+def sync_artifacts(task_dir, state):
+    """Write the status of every phase into the artifacts of the task."""
+    for phase, phase_state in state.get("phases", {}).items():
+        advance.sync_artifacts(task_dir, phase, phase_state.get("status"), phase_state.get("approved_by"))
+
+
+def set_early(state):
+    """Put the task at the phase 'enrich'. The later phases wait."""
+    state["current_phase"] = "enrich"
+    for name in aisdlc.PHASES:
+        state["phases"][name]["status"] = "pending"
+        state["phases"][name]["approved_by"] = None
+    state["phases"]["enrich"]["status"] = "approved"
+    state["phases"]["enrich"]["approved_by"] = "demo-user"
+
+
+def set_pending_enrich(state):
+    """Put the task at the phase 'enrich'. The phase 'enrich' waits."""
+    set_early(state)
+    state["phases"]["enrich"]["status"] = "pending"
+    state["phases"]["enrich"]["approved_by"] = None
+
+
+def set_plan(state):
+    """Put the task at the phase 'plan'. The later phases wait."""
+    state["current_phase"] = "plan"
+    for name in aisdlc.PHASES:
+        state["phases"][name]["status"] = "pending"
+        state["phases"][name]["approved_by"] = None
+    for name in ["enrich", "research", "design", "qa-plan", "plan"]:
+        state["phases"][name]["status"] = "approved"
+        state["phases"][name]["approved_by"] = "demo-user"
+
+
+def set_verify_red(state):
+    """Put the task at the phase 'verify'. The gate of the verify phase is red."""
+    state["current_phase"] = "verify"
+    for name in aisdlc.PHASES:
+        state["phases"][name]["status"] = "pending"
+        state["phases"][name]["approved_by"] = None
+    for name in ["enrich", "research", "design", "qa-plan", "plan"]:
+        state["phases"][name]["status"] = "approved"
+        state["phases"][name]["approved_by"] = "demo-user"
+    state["phases"]["implement"]["status"] = "completed"
+    state["phases"]["verify"]["status"] = "review_required"
+
+
+def set_verify_green(state):
+    """Put the task at the phase 'verify'. The gate of the verify phase is green."""
+    set_verify_red(state)
+    state["phases"]["verify"]["status"] = "in_progress"
+
+
+def blockers_for(changes, target, remove=(), damage=()):
+    """Return the blockers that the gate returns for the target phase."""
+    task_dir = restore_task()
+    write_state(task_dir, changes)
+
+    for name in remove:
+        path = task_dir / name
+        if path.is_file():
+            path.unlink()
+
+    for name in damage:
+        (task_dir / name).write_text("# The artifact is broken.\n", encoding="utf-8")
+
+    aisdlc.TASKS_DIR = TEMP / "docs" / "tasks"
+    return gate.check_transition(TASK, target)
+
+
+def find_bash():
+    """Return the path of a shell that runs the hook. Return None when none exists."""
+    probe = TEMP / "probe.sh"
+    probe.write_text("set -euo pipefail\nexit 0\n", encoding="utf-8", newline="\n")
+
+    candidates = []
+    for name in ["bash", "sh"]:
+        found = shutil.which(name)
+        if found:
+            candidates.append(found)
+
+    program_files = os.environ.get("ProgramFiles", "C:/Program Files")
+    for relative in ["Git/bin/bash.exe", "Git/usr/bin/bash.exe"]:
+        candidate = Path(program_files) / relative
+        if candidate.is_file():
+            candidates.append(str(candidate))
+
+    for candidate in candidates:
+        try:
+            result = subprocess.run([candidate, "probe.sh"], capture_output=True, cwd=str(TEMP))
+        except OSError:
+            continue
+        if result.returncode == 0:
+            return candidate
+
+    return None
+
+
+def run_command_hook(bash, command):
+    """Run the hook with a shell command on stdin. Return the exit code."""
+    payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
+    environment = dict(os.environ)
+    environment["CLAUDE_PLUGIN_ROOT"] = str(TEMP / "aisdlc")
+
+    result = subprocess.run(
+        [bash, "aisdlc/hooks/phase-gate.sh", "protect"],
+        input=payload,
+        capture_output=True,
+        text=True,
+        cwd=str(TEMP),
+        env=environment,
+    )
+    return result.returncode
+
+
+def run_hook(bash, path, relative=False):
+    """Run the hook with the path on stdin. Return the exit code."""
+    value = str(path.relative_to(TEMP)) if relative else str(path)
+    payload = json.dumps({"tool_input": {"file_path": value}})
+    environment = dict(os.environ)
+    environment["CLAUDE_PLUGIN_ROOT"] = str(TEMP / "aisdlc")
+
+    result = subprocess.run(
+        [bash, "aisdlc/hooks/phase-gate.sh", "protect"],
+        input=payload,
+        capture_output=True,
+        text=True,
+        cwd=str(TEMP),
+        env=environment,
+    )
+    return result.returncode
+
+
+def check_allow():
+    """Check TC-01. The gate allows the next phase."""
+    errors = []
+    blockers = blockers_for(set_early, "research", remove=["01-questions.md", "02-research.md"])
+    if blockers:
+        errors.append(f"TC-01: the gate returned the blockers {blockers}. The test expects no blocker")
+    return errors
+
+
+def check_pending_predecessor():
+    """Check TC-02. The gate blocks a phase whose predecessor waits."""
+    errors = []
+    blockers = blockers_for(set_pending_enrich, "research", remove=["01-questions.md", "02-research.md"])
+    expected = "the phase 'enrich' has the status 'pending'"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(f"TC-02: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'")
+    return errors
+
+
+def check_skipped_phase():
+    """Check TC-03. The gate blocks a phase that skips another phase."""
+    errors = []
+    blockers = blockers_for(set_early, "plan", remove=["01-questions.md", "02-research.md"])
+    expected = "the phase 'plan' does not follow the phase 'enrich'"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(f"TC-03: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'")
+    return errors
+
+
+def check_failed_validator():
+    """Check TC-04. The gate blocks a task with a broken artifact."""
+    errors = []
+    blockers = blockers_for(set_plan, "implement", damage=["05-outline.md"])
+    expected = "the validators failed"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(f"TC-04: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'")
+    return errors
+
+
+def check_return():
+    """Check TC-06. The task returns to the phase that must change when the gate is red."""
+    errors = []
+    blockers = blockers_for(set_verify_red, "implement")
+    if blockers:
+        errors.append(f"TC-06: the gate returned the blockers {blockers}. The test expects no blocker")
+
+    blockers = blockers_for(set_verify_green, "implement")
+    expected = "does not follow"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(f"TC-06: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'")
+    return errors
+
+
+def check_protection():
+    """Check TC-05. The hook blocks the edit of a protected path."""
+    errors = []
+    bash = find_bash()
+    if bash is None:
+        return ["TC-05: the platform holds no shell that runs the hook"]
+
+    code = run_hook(bash, TEMP / "aisdlc" / "skills" / "route" / "SKILL.md")
+    if code != 2:
+        errors.append(f"TC-05: the hook returned the exit code {code} for a protected path. The test expects the code 2")
+
+    code = run_hook(bash, TEMP / "aisdlc" / "skills" / "route" / "SKILL.md", relative=True)
+    if code != 2:
+        errors.append(f"TC-05: the hook returned the exit code {code} for a relative path. The test expects the code 2")
+
+    code = run_command_hook(bash, "echo test >> aisdlc/skills/route/SKILL.md")
+    if code != 2:
+        errors.append(f"TC-05: the hook returned the exit code {code} for a shell write. The test expects the code 2")
+
+    code = run_command_hook(bash, "python -c \"open('aisdlc/skills/route/SKILL.md','a').write('x')\"")
+    if code != 2:
+        errors.append(f"TC-05: the hook returned the exit code {code} for a hidden write. The test expects the code 2")
+
+    code = run_command_hook(bash, "cat aisdlc/skills/route/SKILL.md | grep test > /tmp/out.txt")
+    if code != 0:
+        errors.append(f"TC-05: the hook returned the exit code {code} for a read of a protected file. The test expects the code 0")
+
+    code = run_command_hook(bash, "cp aisdlc/skills/route/SKILL.md /tmp/out.md")
+    if code != 0:
+        errors.append(f"TC-05: the hook returned the exit code {code} for a copy of a protected file. The test expects the code 0")
+
+    code = run_command_hook(bash, "cp /tmp/in.md aisdlc/skills/route/SKILL.md")
+    if code != 2:
+        errors.append(f"TC-05: the hook returned the exit code {code} for a copy onto a protected file. The test expects the code 2")
+
+    code = run_hook(bash, TEMP / "docs" / "notes.md")
+    if code != 0:
+        errors.append(f"TC-05: the hook returned the exit code {code} for a normal path. The test expects the code 0")
+
+    return errors
+
+
+def main():
+    global TEMP, PRISTINE
+
+    temp, pristine = prepare()
+    if temp is None:
+        print(f"test-phase-gate: SKIP (the task '{TASK}' is missing)")
+        return 0
+
+    TEMP = temp
+    PRISTINE = pristine
+
+    errors = []
+    for check in [
+        check_allow,
+        check_pending_predecessor,
+        check_skipped_phase,
+        check_failed_validator,
+        check_return,
+        check_protection,
+    ]:
+        errors.extend(check())
+
+    shutil.rmtree(temp, ignore_errors=True)
+
+    for error in errors:
+        print(f"ERROR: {error}")
+
+    if errors:
+        print(f"test-phase-gate: FAILED ({len(errors)} errors)")
+        return 1
+
+    print("test-phase-gate: OK (6 cases)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

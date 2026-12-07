@@ -1,0 +1,15 @@
+{
+  "name": "aisdlc-marketplace",
+  "description": "The AISDLC framework workflow for Claude Code",
+  "owner": {
+    "name": "Anatolii Maltsev",
+    "url": "https://github.com/maltsev-dev"
+  },
+  "plugins": [
+    {
+      "name": "aisdlc",
+      "source": "./",
+      "description": "Phased engineering workflow for coding agents"
+    }
+  ]
+}

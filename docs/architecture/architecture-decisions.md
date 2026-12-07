@@ -1,0 +1,101 @@
+# Architecture Decisions
+
+## ADR-0001: One artifact per phase
+
+**Status:** accepted
+
+**Context:** The next phase needs a stable input. The chat history is not stable.
+
+**Decision:** Each phase writes one artifact file. The file number marks the phase order. The artifact holds a front-matter with the phase, the task, the inputs, the status, and the approver.
+
+**Consequences:** The pipeline restarts from the files. The phases run in parallel and compare their results.
+
+## ADR-0002: The state lives in one JSON file per task
+
+**Status:** accepted
+
+**Context:** The hooks, the gate, and the validators need the current phase and the status of each phase.
+
+**Decision:** The file `state.json` holds the phase, the status of each phase, the hashes, and the journal. The schema lives in `schemas/state.schema.json`.
+
+**Consequences:** The validators stay simple. They read one file per task. The agent never edits the file directly. The script writes it.
+
+## ADR-0003: The artifact holds no implementation code
+
+**Status:** accepted
+
+**Context:** An artifact with a lot of code becomes the second source of truth.
+
+**Decision:** The design and the plan hold the interface signatures only. The implementation code lives in the repository.
+
+**Consequences:** The artifacts stay short enough for a human to read them.
+
+## ADR-0004: The scripts write only inside the task directories
+
+**Status:** accepted
+
+**Context:** The scripts run on every agent event.
+
+**Decision:** The scripts read the repository and write the task state. They never write outside `docs/tasks/`. They never open a network connection.
+
+**Consequences:** The blast radius of a bug in a script stays inside the task state.
+
+## ADR-0005: The phases keep the layer direction
+
+**Status:** accepted
+
+**Context:** The context of a phase grows with the size of the task.
+
+**Decision:** The domain logic never depends on the delivery layer. The rule ARCH-002 holds.
+
+**Consequences:** The design stays portable. The judge checks the rule.
+
+## ADR-0006: A public contract changes only with an ADR
+
+**Status:** accepted
+
+**Context:** A silent contract change breaks the consumer.
+
+**Decision:** A change of a public contract needs an ADR and the approval of the user. The rule ARCH-003 holds.
+
+**Consequences:** The reviewer checks the contract against the design.
+
+## ADR-0007: The gates and the QA plan are protected from the agent
+
+**Status:** accepted
+
+**Context:** An agent optimises the metric that it can change.
+
+**Decision:** The gate configuration, the thresholds, and the QA scenarios stay outside the write scope of the agent. The hook `phase-gate.sh protect` blocks the edit. The rule ARCH-005 holds.
+
+**Consequences:** The quality of the gate does not depend on the agent.
+
+## ADR-0008: The judge reads the architecture knowledge base
+
+**Status:** accepted
+
+**Context:** A judge without a knowledge base repeats the taste of its author.
+
+**Decision:** The judge reads `docs/architecture/architecture-rules.md`. The file stays short. The rules that never fire become removal candidates.
+
+**Consequences:** The judge is reproducible. Its accuracy still needs a calibration set.
+
+## ADR-0009: The implementation runs in a worktree
+
+**Status:** accepted
+
+**Context:** A long implementation touches many files. The main working directory must stay clean.
+
+**Decision:** The implementer runs in a worktree on the branch `task/<TASK-ID>`. The agent merges nothing.
+
+**Consequences:** The parallel branches of the plan do not conflict. The user merges.
+
+## ADR-0010: The context of a phase stays clean
+
+**Status:** accepted
+
+**Context:** The quality of the work drops when the context window fills up.
+
+**Decision:** Each phase runs in a fresh context. The artifact carries the state between the phases. The framework never clears the context mechanically.
+
+**Consequences:** The cost of a phase rises. The reproducibility of a phase rises with it.

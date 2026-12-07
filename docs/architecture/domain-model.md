@@ -1,0 +1,81 @@
+# Domain Model
+
+## Task
+
+A task is one unit of work. It has an id, a title, a status, and a current phase.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `task_id` | string | The id of the task. It matches the directory name. |
+| `title` | string | The short goal of the task. |
+| `status` | string | `active`, `blocked`, `completed`, or `cancelled`. |
+| `current_phase` | string | The phase that runs now. |
+| `phases` | object | The state of each phase. |
+| `routing` | object | The task type, the size, and the phase list of the task. |
+| `journal` | list | One entry per transition. |
+
+## Routing
+
+The phase `/aisdlc:route` sets the routing before the first phase.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `type` | string | The task type: feature, bugfix, refactor, tests, docs, chore, or spike. |
+| `size` | string | The size: trivial, small, medium, or large. |
+| `phases` | list | The phases of the task. The list keeps the phase order. |
+| `skipped_phases` | list | The phases that do not run. Their status is `skipped`. |
+| `specialization` | string | The specialization of the task: backend, frontend, or generic. |
+| `phase_notes` | object | The extra rule of a phase for this task type. |
+
+## Phase state
+
+| Field | Type | Meaning |
+|---|---|---|
+| `status` | string | The state of the phase. |
+| `artifact` | string | The file that holds the result. |
+| `inputs` | list | The artifacts that the phase reads. |
+| `depends_on` | list | The phases that must finish first. |
+| `approved_by` | string | The person who approved the phase. |
+| `approved_at` | string | The time of the approval. |
+| `content_hash` | string | The hash of the artifact at the approval. |
+| `commit` | string | The commit slice of the implementation. |
+
+## Phase status
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> in_progress
+    in_progress --> review_required
+    review_required --> approved
+    review_required --> rejected
+    approved --> completed
+    pending --> blocked
+    in_progress --> blocked
+    blocked --> pending
+```
+
+## The transition rules
+
+1. The agent creates the artifact and proposes the transition.
+2. The script checks the artifact and the criteria.
+3. The human gate sets `approved` for the phases that need the decision.
+4. A phase may not be skipped.
+5. A change of an approved artifact invalidates the dependent phases.
+6. Every transition adds a journal entry.
+
+## Artifact
+
+An artifact is the output of a phase. The next phase reads it. The front-matter holds the phase, the task, the inputs, the status, and the approver.
+
+## Id
+
+| Id | Meaning | Where |
+|---|---|---|
+| `REQ-001` | A requirement from the enrich phase. | `00-enrich.md` |
+| `AC-1` | An acceptance criterion. | `06-plan.md`, `04-qa-plan.md` |
+| `TC-01` | A test scenario. | `04-qa-plan.md` |
+| `S1` | A step of the plan. | `06-plan.md` |
+| `ARCH-001` | An architecture rule. | `docs/architecture/architecture-rules.md` |
+
+The chain is `REQ` to `AC` to `TC`. The script `validate-traceability.py` checks it.

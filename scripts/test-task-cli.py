@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""Checks the task CLI and the session store.
+
+The script copies the project to a temporary directory. It never touches the
+tasks of the repository. It holds the cases TC-01 to TC-08.
+It uses the standard library only.
+"""
+
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+HOOKS = SCRIPTS.parent / "hooks"
+PROJECT_ROOT = SCRIPTS.parents[1]
+
+TEMP = Path(tempfile.mkdtemp(prefix="aisdlc-test-"))
+shutil.copytree(
+    PROJECT_ROOT,
+    TEMP,
+    dirs_exist_ok=True,
+    ignore=shutil.ignore_patterns(".git", ".worktrees", "__pycache__", ".claude/aisdlc"),
+)
+os.environ["CLAUDE_PROJECT_DIR"] = str(TEMP)
+os.environ.pop("AISDLC_TASK", None)
+
+sys.path.insert(0, str(SCRIPTS))
+import aisdlc  # noqa: E402
+import session as session_store  # noqa: E402
+import store  # noqa: E402
+import task as task_cli  # noqa: E402
+
+spec = importlib.util.spec_from_file_location("skill_gate", HOOKS / "skill-gate.py")
+skill_gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(skill_gate)
+
+spec = importlib.util.spec_from_file_location("phase_gate", SCRIPTS / "phase-gate.py")
+phase_gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(phase_gate)
+
+FIRST_TASK = "TASK-001"
+CREATED = ""
+
+
+def run_validator(name):
+    """Run a validator script. Return the exit code."""
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), SCRIPTS / name)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.main()
+
+
+def check_binding():
+    """Check TC-01. The store keeps the binding of every session."""
+    errors = []
+    session_store.write_binding("session-one", FIRST_TASK, name="one")
+    session_store.write_binding("session-two", FIRST_TASK, name="two")
+
+    if session_store.read_binding("session-one") != FIRST_TASK:
+        errors.append("TC-01: the store lost the binding of the first session")
+    if session_store.read_binding("session-two") != FIRST_TASK:
+        errors.append("TC-01: the store lost the binding of the second session")
+    if session_store.read_binding("session-three") != "":
+        errors.append("TC-01: the store returned a binding for an unknown session")
+
+    bindings = session_store.list_bindings()
+    if bindings.get("session-one") != FIRST_TASK or bindings.get("session-two") != FIRST_TASK:
+        errors.append(f"TC-01: the list of the bindings holds {bindings}. The test expects two sessions")
+
+    session_store.remove_binding("session-two")
+    if session_store.read_binding("session-two") != "":
+        errors.append("TC-01: the store kept the binding of a deleted session")
+
+    return errors
+
+
+def check_resolution():
+    """Check TC-02. The order of the resolution holds."""
+    errors = []
+    session_store.write_binding("session-one", FIRST_TASK)
+
+    os.environ["AISDLC_TASK"] = "TASK-404"
+    if session_store.resolve_task("session-one") != FIRST_TASK:
+        errors.append("TC-02: the resolution used a task of the environment that does not exist")
+
+    os.environ["AISDLC_TASK"] = FIRST_TASK
+    if session_store.resolve_task("session-one") != FIRST_TASK:
+        errors.append("TC-02: the resolution did not use the task of the environment")
+
+    os.environ.pop("AISDLC_TASK", None)
+    if session_store.resolve_task("session-one") != FIRST_TASK:
+        errors.append("TC-02: the resolution did not use the binding of the session")
+
+    states = []
+    for task_dir in aisdlc.find_tasks():
+        state = aisdlc.load_state(task_dir)
+        states.append((task_dir, state))
+        if task_dir.name != FIRST_TASK:
+            state["status"] = "completed"
+            store.write_state_atomic(task_dir / "state.json", state)
+
+    if session_store.resolve_task("session-unknown") != FIRST_TASK:
+        errors.append("TC-02: the resolution did not use the only active task of the repository")
+
+    for task_dir, state in states:
+        state["status"] = "active"
+        store.write_state_atomic(task_dir / "state.json", state)
+
+    if session_store.resolve_task("session-unknown") != "":
+        errors.append("TC-02: the resolution returned a task when the repository holds several active tasks")
+
+    return errors
+
+
+def check_new_task():
+    """Check TC-03. The command creates a task that the validators accept."""
+    global CREATED
+    errors = []
+    expected_id = task_cli.next_task_id()
+    state_path = task_cli.create_task("The task CLI creates a task")
+    if not state_path.is_file():
+        return ["TC-03: the command created no state file"]
+
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    task_id = state["task_id"]
+    CREATED = task_id
+    if task_id != expected_id:
+        errors.append(f"TC-03: the command created the task '{task_id}'. The test expects '{expected_id}'")
+    if state.get("current_phase") != "enrich":
+        errors.append("TC-03: the new task does not start at the phase 'enrich'")
+
+    if run_validator("validate-state.py") != 0:
+        errors.append("TC-03: the state validator rejects the new task")
+    if run_validator("validate-artifacts.py") != 0:
+        errors.append("TC-03: the artifact validator rejects the new task")
+    if run_validator("validate-traceability.py") != 0:
+        errors.append("TC-03: the traceability validator rejects the new task")
+    if run_validator("validate-phase-graph.py") != 0:
+        errors.append("TC-03: the phase graph validator rejects the new task")
+
+    default_path = task_cli.create_task()
+    default_state = json.loads(default_path.read_text(encoding="utf-8"))
+    if default_state["title"] != default_state["task_id"]:
+        errors.append(
+            f"TC-03: the task without a title holds the title '{default_state['title']}'. "
+            f"The test expects '{default_state['task_id']}'"
+        )
+
+    return errors
+
+
+def check_gate_with_two_tasks():
+    """Check TC-04. The gate keeps the other task out of the transition."""
+    errors = []
+    blockers = phase_gate.check_transition(FIRST_TASK, "verify")
+    expected = "the phase 'implement' has the status 'in_progress'"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(f"TC-04: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'")
+
+    blockers = phase_gate.check_transition(CREATED, "enrich")
+    if blockers:
+        errors.append(f"TC-04: the gate returned the blockers {blockers} for the new task. The test expects no blocker")
+    return errors
+
+
+def check_skill_gate():
+    """Check TC-05. The gate reads the task of the session."""
+    errors = []
+    session_store.write_binding("session-one", FIRST_TASK)
+    os.environ["CLAUDE_CODE_SESSION_ID"] = "session-one"
+    try:
+        if skill_gate.resolve_task_id([FIRST_TASK]) != FIRST_TASK:
+            errors.append("TC-05: the gate ignored the task of the arguments")
+
+        if skill_gate.resolve_task_id(["some raw request"]) != FIRST_TASK:
+            errors.append("TC-05: the gate did not fall back to the task of the session")
+
+        if skill_gate.resolve_task_id(["TASK-404"]) != FIRST_TASK:
+            errors.append("TC-05: the gate did not fall back to the task of the session")
+    finally:
+        os.environ.pop("CLAUDE_CODE_SESSION_ID", None)
+    return errors
+
+
+def check_use():
+    """Check TC-06. The command binds the session to the task."""
+    errors = []
+    os.environ["CLAUDE_CODE_SESSION_ID"] = "session-use"
+    try:
+        session_id = task_cli.bind_current_session(FIRST_TASK)
+        if session_id != "session-use":
+            errors.append(f"TC-06: the command bound the session '{session_id}'. The test expects 'session-use'")
+        if session_store.read_binding("session-use") != FIRST_TASK:
+            errors.append("TC-06: the command stored no binding")
+    finally:
+        os.environ.pop("CLAUDE_CODE_SESSION_ID", None)
+    return errors
+
+
+def check_lock():
+    """Check TC-07. The lock keeps the state of the task safe."""
+    errors = []
+    task_dir = aisdlc.TASKS_DIR / FIRST_TASK
+    state_path = task_dir / "state.json"
+
+    with store.task_lock(FIRST_TASK):
+        if not (store.LOCK_DIR / f"{FIRST_TASK}.lock").is_file():
+            errors.append("TC-07: the lock created no file")
+    if (store.LOCK_DIR / f"{FIRST_TASK}.lock").is_file():
+        errors.append("TC-07: the lock kept the file after the release")
+
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state["notes"] = "the lock test"
+    store.write_state_atomic(state_path, state)
+    restored = json.loads(state_path.read_text(encoding="utf-8"))
+    if restored.get("notes") != "the lock test":
+        errors.append("TC-07: the atomic write lost the state")
+    if list(task_dir.glob("*.tmp")):
+        errors.append("TC-07: the atomic write left a temporary file")
+
+    return errors
+
+
+def check_front_matter():
+    """Check TC-09. The front matter of the artifact holds the status of the phase."""
+    errors = []
+    state_path = aisdlc.TASKS_DIR / FIRST_TASK / "state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state["current_phase"] = "enrich"
+    state["phases"]["enrich"]["status"] = "pending"
+    state["phases"]["enrich"]["approved_by"] = None
+    state_path.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "advance-state.py"), FIRST_TASK, "enrich", "approved",
+         "--actor", "test", "--approved-by", "demo-user"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if result.returncode != 0:
+        return [f"TC-09: the script advance-state failed ({result.stderr.strip()})"]
+
+    meta = aisdlc.read_front_matter(aisdlc.TASKS_DIR / FIRST_TASK / "00-enrich.md")
+    if meta.get("status") != "approved":
+        errors.append(f"TC-09: the artifact holds the status '{meta.get('status')}'. The test expects 'approved'")
+    if meta.get("approved_by") != "demo-user":
+        errors.append(f"TC-09: the artifact holds the approved_by '{meta.get('approved_by')}'. The test expects 'demo-user'")
+    return errors
+
+
+def check_list():
+    """Check TC-08. The command lists every task of the repository."""
+    errors = []
+    rows = task_cli.task_rows()
+    names = [row["task"] for row in rows]
+    if FIRST_TASK not in names:
+        errors.append(f"TC-08: the list of the tasks holds {names}. The test expects '{FIRST_TASK}'")
+    if CREATED not in names:
+        errors.append(f"TC-08: the list of the tasks holds {names}. The test expects '{CREATED}'")
+    for row in rows:
+        if row["task"] == FIRST_TASK and not row["next"]:
+            errors.append("TC-08: the first task holds no next command")
+    return errors
+
+
+def main():
+    errors = []
+    for check in [
+        check_binding,
+        check_resolution,
+        check_new_task,
+        check_gate_with_two_tasks,
+        check_skill_gate,
+        check_use,
+        check_lock,
+        check_list,
+        check_front_matter,
+    ]:
+        errors.extend(check())
+
+    shutil.rmtree(TEMP, ignore_errors=True)
+
+    for error in errors:
+        print(f"ERROR: {error}")
+
+    if errors:
+        print(f"test-task-cli: FAILED ({len(errors)} errors)")
+        return 1
+
+    print("test-task-cli: OK (9 cases)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,19 @@
+{
+  "type": "tests",
+  "label": "Test coverage",
+  "keywords": [
+    "test", "tests", "coverage", "spec", "assertion", "suite",
+    "тест", "тесты", "покрытие", "покрытий"
+  ],
+  "required_phases": ["qa-plan"],
+  "skipped_phases": ["design"],
+  "phase_notes": {
+    "qa-plan": "The QA plan holds the test scenarios. The implementation writes them.",
+    "implement": "The implementation writes the tests. It changes no production code.",
+    "research": "The research finds the behaviour that lacks the coverage."
+  },
+  "specializations": {
+    "backend": ["api", "database", "queue", "бэкенд"],
+    "frontend": ["ui", "component", "browser", "фронтенд"]
+  }
+}

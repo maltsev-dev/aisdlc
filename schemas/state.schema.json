@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Task state",
+  "type": "object",
+  "required": [
+    "task_id",
+    "status",
+    "current_phase",
+    "phases",
+    "journal"
+  ],
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]+$"
+    },
+    "title": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "active",
+        "blocked",
+        "completed",
+        "cancelled"
+      ]
+    },
+    "current_phase": {
+      "enum": [
+        "enrich",
+        "research",
+        "design",
+        "qa-plan",
+        "plan",
+        "implement",
+        "verify"
+      ]
+    },
+    "created_at": {
+      "type": "string"
+    },
+    "updated_at": {
+      "type": "string"
+    },
+    "phases": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "status",
+          "artifact"
+        ],
+        "properties": {
+          "status": {
+            "enum": [
+              "pending",
+              "in_progress",
+              "review_required",
+              "approved",
+              "rejected",
+              "blocked",
+              "completed",
+              "skipped"
+            ]
+          },
+          "artifact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "depends_on": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "approved_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approved_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content_hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "commit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "routing": {
+      "type": "object",
+      "required": [
+        "type",
+        "size",
+        "phases"
+      ],
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "size": {
+          "enum": [
+            "trivial",
+            "small",
+            "medium",
+            "large"
+          ]
+        },
+        "phases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "skipped_phases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "specialization": {
+          "type": "string"
+        },
+        "phase_notes": {
+          "type": "object"
+        },
+        "scores": {
+          "type": "object"
+        },
+        "decided_at": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "journal": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "timestamp",
+          "phase",
+          "from",
+          "to",
+          "actor"
+        ],
+        "properties": {
+          "timestamp": {
+            "type": "string"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

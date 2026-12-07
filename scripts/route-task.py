@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Routes the task to a phase sequence.
+
+Usage:
+    python .claude/scripts/route-task.py --text "<the request>" [--task TASK-001] [--type bugfix] [--size small] [--write]
+"""
+
+import argparse
+import json
+import re
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import aisdlc  # noqa: E402
+
+PROFILES_DIR = Path(__file__).resolve().parents[1] / "profiles"
+
+SIZE_PHASES = {
+    "trivial": ["implement", "verify"],
+    "small": ["enrich", "plan", "implement", "verify"],
+    "medium": ["enrich", "research", "plan", "implement", "verify"],
+    "large": list(aisdlc.PHASES),
+}
+
+SIZE_KEYWORDS = {
+    "trivial": ["typo", "one line", "single line", "опечатка", "одна строка"],
+    "small": ["small", "one file", "single file", "local change", "маленьк", "одном файле"],
+    "large": [
+        "migrate",
+        "migration",
+        "rewrite",
+        "redesign",
+        "new service",
+        "across the codebase",
+        "whole project",
+        "миграц",
+        "переписать",
+        "редизайн",
+        "по всему проекту",
+    ],
+}
+
+
+def load_profiles():
+    """Return the profiles of the task types."""
+    profiles = {}
+    for path in sorted(PROFILES_DIR.glob("*.json")):
+        profiles[path.stem] = json.loads(path.read_text(encoding="utf-8"))
+    return profiles
+
+
+def hits(text, keywords):
+    """Return the number of the keyword hits."""
+    count = 0
+    for keyword in keywords:
+        if keyword in text:
+            count += 1
+    return count
+
+
+def classify_type(text, profiles):
+    """Return the task type and the score of every type."""
+    lowered = text.lower()
+    scores = {name: hits(lowered, profile["keywords"]) for name, profile in profiles.items()}
+    best = max(scores, key=lambda name: (scores[name], name == "feature"))
+    return best, scores
+
+
+def classify_size(text, explicit=None):
+    """Return the size of the task."""
+    if explicit:
+        return explicit
+    lowered = text.lower()
+    for size in ["trivial", "large", "small"]:
+        if hits(lowered, SIZE_KEYWORDS[size]):
+            return size
+    return "medium"
+
+
+def classify_specialization(text, profile):
+    """Return the specialization of the task. Return an empty string when it stays generic."""
+    lowered = text.lower()
+    scores = {name: hits(lowered, words) for name, words in profile.get("specializations", {}).items()}
+    if not scores:
+        return ""
+    best = max(scores, key=lambda name: scores[name])
+    return best if scores[best] > 0 else ""
+
+
+def compute_phases(profile, size):
+    """Return the phase list and the skipped phase list."""
+    required = set(profile["required_phases"]) if size in ["medium", "large"] else set()
+    skipped = set(profile["skipped_phases"]) if size != "large" else set()
+    phases = []
+    for phase in aisdlc.PHASES:
+        if phase in skipped:
+            continue
+        if phase in required or phase in SIZE_PHASES[size]:
+            phases.append(phase)
+    skipped_list = [phase for phase in aisdlc.PHASES if phase not in phases]
+    return phases, skipped_list
+
+
+def write_routing(task_dir, routing):
+    """Store the routing decision in the state file and mark the skipped phases."""
+    state_path = task_dir / "state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    state["routing"] = routing
+    state["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    phases = state.setdefault("phases", {})
+    for name in aisdlc.PHASES:
+        phase = phases.setdefault(name, {"artifact": None, "inputs": [], "depends_on": []})
+        if name in routing["phases"]:
+            if phase.get("status") == "skipped":
+                phase["status"] = "pending"
+        else:
+            if phase.get("status") in [None, "pending", "in_progress", "blocked"]:
+                phase["status"] = "skipped"
+
+    current = state.get("current_phase")
+    if current not in routing["phases"]:
+        state["current_phase"] = routing["phases"][0] if routing["phases"] else current
+
+    state_path.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Route the task to a phase sequence.")
+    parser.add_argument("--text", default="")
+    parser.add_argument("--task", default=None)
+    parser.add_argument("--type", default=None)
+    parser.add_argument("--size", default=None, choices=list(SIZE_PHASES))
+    parser.add_argument("--write", action="store_true")
+    args = parser.parse_args()
+
+    profiles = load_profiles()
+    if args.type and args.type not in profiles:
+        print(f"route-task: the type '{args.type}' is unknown", file=sys.stderr)
+        return 2
+
+    text = args.text
+    if args.task:
+        state = aisdlc.load_state(aisdlc.TASKS_DIR / args.task)
+        if state is None:
+            print(f"route-task: the task '{args.task}' has no valid state.json", file=sys.stderr)
+            return 2
+        title = state.get("title", "")
+        text = f"{title} {text}".strip()
+
+    task_type, scores = classify_type(text, profiles)
+    if args.type:
+        task_type = args.type
+    size = classify_size(text, args.size)
+    profile = profiles[task_type]
+    phases, skipped = compute_phases(profile, size)
+    specialization = classify_specialization(text, profile)
+
+    routing = {
+        "type": task_type,
+        "label": profile["label"],
+        "size": size,
+        "phases": phases,
+        "skipped_phases": skipped,
+        "specialization": specialization,
+        "phase_notes": profile.get("phase_notes", {}),
+        "scores": scores,
+        "decided_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+    if args.write:
+        if not args.task:
+            print("route-task: the flag --write needs the flag --task", file=sys.stderr)
+            return 2
+        write_routing(aisdlc.TASKS_DIR / args.task, routing)
+
+    print(f"type: {task_type} ({profile['label']})")
+    print(f"size: {size}")
+    print(f"phases: {', '.join(phases)}")
+    print(f"skipped: {', '.join(skipped) if skipped else 'none'}")
+    print(f"specialization: {specialization if specialization else 'generic'}")
+    for phase, note in profile.get("phase_notes", {}).items():
+        if phase in phases:
+            print(f"note {phase}: {note}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,64 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/post-edit.py\"",
+            "powershell": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/post-edit.py\"",
+            "async": false
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/protect-paths.py\"",
+            "powershell": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/protect-paths.py\"",
+            "async": false
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/protect-paths.py\"",
+            "powershell": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/protect-paths.py\"",
+            "async": false
+          }
+        ]
+      },
+      {
+        "matcher": "Skill",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/skill-gate.py\"",
+            "powershell": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/skill-gate.py\"",
+            "async": false
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/task-status.py\"",
+            "powershell": "python \"${CLAUDE_PLUGIN_ROOT}/hooks/task-status.py\"",
+            "async": false
+          }
+        ]
+      }
+    ]
+  }
+}

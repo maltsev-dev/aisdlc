@@ -1,0 +1,15 @@
+{
+  "type": "spike",
+  "label": "Spike",
+  "keywords": [
+    "explore", "spike", "investigate", "evaluate", "prototype", "compare", "options",
+    "исследовать", "оценить", "варианты", "прототип", "сравнить"
+  ],
+  "required_phases": ["research"],
+  "skipped_phases": ["qa-plan", "plan", "implement", "verify"],
+  "phase_notes": {
+    "research": "The research compares the options. The artifact holds the comparison.",
+    "enrich": "The brief holds the question and the decision criteria."
+  },
+  "specializations": {}
+}

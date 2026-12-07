@@ -1,0 +1,393 @@
+#!/usr/bin/env python3
+"""Blocks the edit of a protected path and the write through the shell.
+
+The script reads the tool input as JSON on stdin. It exits with the code 2 when
+the action is forbidden. The hook reports the reason on stderr.
+
+The rules:
+- the components of the plugin are protected
+- the settings, the CI, the QA plan, and the state of a task are protected
+- the content of an artifact may not carry an approval
+- a shell command may not write a protected path
+
+The rule of the project starts at the root of the project. The path of the
+plugin does not match the rule of the project, even when the plugin lives
+inside the project.
+
+The shell check looks at the target of the write. A command that reads a
+protected file and writes another file stays allowed.
+
+The phase that owns an artifact may write that artifact. The implementer may not
+write the QA plan.
+"""
+
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import aisdlc  # noqa: E402
+
+DEFAULT_PROJECT_PATHS = [
+    ".claude/settings.json",
+    ".claude/aisdlc-policy.json",
+    ".github/workflows/",
+    "docs/architecture/engineering-principles.md",
+    "docs/tasks/*/04-qa-plan.md",
+    "docs/tasks/*/state.json",
+    "docs/tasks/*/traceability.md",
+]
+
+PLUGIN_PROTECTED = [
+    ".claude-plugin/plugin.json",
+    "agents/",
+    "hooks/",
+    "profiles/",
+    "schemas/",
+    "scripts/",
+    "skills/",
+]
+
+DEV_MODE_FILE = ".claude/aisdlc-dev-mode"
+
+WRITE_PATTERN = re.compile(
+    r"(^|\s)>>?(\s|$)|\|\s*tee\s|\btee\s+-|sed\s+-i|sed\s+--in-place|\bcp\s|\bmv\s|\brm\s|\brmdir\s|\binstall\s|\bdd\s|\btruncate\s|\bpatch\s"
+    r"|\bAdd-Content\b|\bSet-Content\b|\bOut-File\b|\bopen\s*\(|\bwrite_text\s*\(|\bwriteFile\s*\(|\bwriteFileSync\s*\("
+)
+
+SEGMENT_SPLIT = re.compile(r"[|;&\n]+")
+
+LAST_TOKEN_OPERATORS = {"cp", "mv", "install", "ln", "truncate", "patch", "sed"}
+ALL_TOKEN_OPERATORS = {"rm", "rmdir", "del", "erase"}
+NEXT_TOKEN_OPERATORS = {"tee", "Add-Content", "Set-Content", "Out-File", "copy", "move"}
+INLINE_PATH_OPERATORS = {
+    "open(": re.compile(r"open\s*\(\s*['\"]([^'\"]+)['\"]"),
+    "write_text(": re.compile(r"write_text\s*\(\s*['\"]([^'\"]+)['\"]"),
+    "writeFile(": re.compile(r"writeFile(?:Sync)?\s*\(\s*['\"]([^'\"]+)['\"]"),
+}
+
+
+def utf8_output():
+    """Return the stdout of the script in UTF-8. The console of Windows uses a narrow code page."""
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+
+def resolve_project_root(argument=""):
+    """Return the root of the project.
+
+    The variable of the harness wins. The argument serves the manual use.
+    """
+    if argument and not argument.startswith("${") and Path(argument).is_dir():
+        return argument
+    value = os.environ.get("CLAUDE_PROJECT_DIR", "").strip()
+    if value and Path(value).is_dir():
+        return value
+    return str(Path(__file__).resolve().parents[2])
+
+
+def resolve_plugin_root(argument=""):
+    """Return the root of the plugin.
+
+    The variable of the harness wins. The argument serves the manual use.
+    """
+    if argument and not argument.startswith("${") and Path(argument).is_dir():
+        return argument
+    value = os.environ.get("CLAUDE_PLUGIN_ROOT", "").strip()
+    if value and Path(value).is_dir():
+        return value
+    return str(Path(__file__).resolve().parents[1])
+
+
+def resolve_path(path, project_root):
+    """Return the absolute path of the file.
+
+    The tools accept a relative path. The relative path starts at the root of
+    the project. The guard must see the same file as the tool.
+    """
+    if not path:
+        return ""
+    candidate = Path(path)
+    if candidate.is_absolute():
+        return str(candidate)
+    root = Path(project_root) if project_root else Path.cwd()
+    try:
+        return str((root / candidate).resolve())
+    except OSError:
+        return str(root / candidate)
+
+
+def relative_to_project(path, project_root):
+    """Return the path relative to the root of the project. The separator is a slash."""
+    if not path:
+        return ""
+    try:
+        relative = os.path.relpath(path, project_root)
+    except ValueError:
+        return path.replace("\\", "/")
+    return relative.replace("\\", "/")
+
+
+def load_policy(project_root):
+    """Return the policy of the project. The plugin holds the default."""
+    policy = {"paths": list(DEFAULT_PROJECT_PATHS)}
+    path = Path(project_root) / ".claude" / "aisdlc-policy.json"
+    if path.is_file():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            return policy
+        if isinstance(data.get("protected_paths"), list):
+            policy["paths"] = data["protected_paths"]
+    return policy
+
+
+def to_patterns(paths, anchored=True):
+    """Return the regex of every rule of the policy."""
+    patterns = []
+    for rule in paths:
+        escaped = re.escape(rule).replace("\\*", "[^/]+")
+        if anchored:
+            patterns.append(re.compile(r"(^|/)" + escaped + "(/|$)"))
+        else:
+            patterns.append(re.compile(escaped))
+    return patterns
+
+
+def to_root_patterns(paths):
+    """Return the regex of every rule of the policy. The rule starts at the root."""
+    patterns = []
+    for rule in paths:
+        escaped = re.escape(rule).replace("\\*", "[^/]+")
+        if escaped.endswith("/"):
+            patterns.append(re.compile("^" + escaped))
+        else:
+            patterns.append(re.compile("^" + escaped + "(/|$)"))
+    return patterns
+
+
+def is_project_protected(path, patterns):
+    """Return True when the path of the project is protected."""
+    normalized = path.replace("\\", "/")
+    return any(pattern.search(normalized) for pattern in patterns)
+
+
+def relative_to_plugin(path, plugin_root):
+    """Return the path relative to the plugin root. Return None when it sits outside."""
+    if not plugin_root:
+        return None
+    normalized = path.replace("\\", "/").lower()
+    root = plugin_root.replace("\\", "/").rstrip("/").lower()
+    if normalized.startswith(root + "/"):
+        return normalized[len(root) + 1:]
+    marker = "/" + root.split("/")[-1] + "/"
+    index = normalized.find(marker)
+    if index >= 0:
+        return normalized[index + len(marker):]
+    return None
+
+
+def is_plugin_protected(path, plugin_root):
+    """Return True when the path holds a component of the plugin."""
+    relative = relative_to_plugin(path, plugin_root)
+    if relative is None:
+        return False
+    for rule in PLUGIN_PROTECTED:
+        if rule.endswith("/"):
+            if relative.startswith(rule):
+                return True
+        elif relative == rule or relative.endswith("/" + rule):
+            return True
+    return False
+
+
+def development_mode(project_root):
+    """Return True when the user opened the development mode of the plugin."""
+    return (Path(project_root) / DEV_MODE_FILE).is_file()
+
+
+def blocks_approval(content):
+    """Return True when the content approves an artifact."""
+    if not content:
+        return False
+    for line in content.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("status:"):
+            if stripped.split(":", 1)[1].strip().strip("'\"") == "approved":
+                return True
+        if stripped.startswith("approved_by:"):
+            value = stripped.split(":", 1)[1].strip().strip("'\"")
+            if value and value != "null":
+                return True
+    return False
+
+
+def owner_phase(artifact):
+    """Return the phase that owns the artifact. Return an empty string."""
+    for phase, files in aisdlc.ARTIFACTS.items():
+        if artifact in files:
+            return phase
+    return ""
+
+
+def task_and_artifact(path, project_root):
+    """Return the task id and the artifact of a path under docs/tasks."""
+    normalized = path.replace("\\", "/")
+    parts = normalized.split("/")
+    if "tasks" not in parts:
+        return "", ""
+    index = parts.index("tasks")
+    if index + 2 >= len(parts):
+        return "", ""
+    task_id = parts[index + 1]
+    if not task_id.startswith("TASK-"):
+        return "", ""
+    return task_id, parts[index + 2]
+
+
+def phase_may_write(path, project_root):
+    """Return True when the current phase of the task owns the artifact.
+
+    The phase that writes the artifact may write it. The other phases may not.
+    """
+    task_id, artifact = task_and_artifact(path, project_root)
+    if not task_id:
+        return False
+    owner = owner_phase(artifact)
+    if not owner:
+        return False
+    state = aisdlc.load_state(aisdlc.TASKS_DIR / task_id)
+    if state is None:
+        return False
+    return state.get("current_phase") == owner
+
+
+def tokens_of(segment):
+    """Return the tokens of a segment of the command."""
+    return [token.strip("\"'") for token in segment.split() if token.strip()]
+
+
+def write_targets(command):
+    """Return the paths that the command writes to.
+
+    The function returns an empty list when the command holds no known writer.
+    """
+    targets = []
+
+    for segment in SEGMENT_SPLIT.split(command):
+        tokens = tokens_of(segment)
+        if not tokens:
+            continue
+
+        for index, token in enumerate(tokens):
+            base = token.strip("\"'")
+            if base in (">", ">>"):
+                if index + 1 < len(tokens):
+                    targets.append(tokens[index + 1])
+                continue
+            if base in NEXT_TOKEN_OPERATORS:
+                for follower in tokens[index + 1:]:
+                    if not follower.startswith("-"):
+                        targets.append(follower)
+                        break
+                continue
+            if base in ALL_TOKEN_OPERATORS:
+                targets.extend(token for token in tokens[index + 1:] if not token.startswith("-"))
+                continue
+            if base in LAST_TOKEN_OPERATORS:
+                if base == "sed" and not any(token.startswith("-") and "i" in token for token in tokens):
+                    continue
+                candidates = [token for token in tokens[index + 1:] if not token.startswith("-")]
+                if candidates:
+                    targets.append(candidates[-1])
+                continue
+            if base == "dd":
+                for follower in tokens[index + 1:]:
+                    if follower.startswith("of="):
+                        targets.append(follower[3:])
+                continue
+
+        for name, pattern in INLINE_PATH_OPERATORS.items():
+            for match in pattern.finditer(segment):
+                targets.append(match.group(1))
+    return targets
+
+
+def writes_protected(command, patterns, project_root):
+    """Return True when the shell command writes a protected path."""
+    if not command:
+        return False
+    targets = write_targets(command)
+    if targets:
+        for target in targets:
+            resolved = resolve_path(target, project_root)
+            if phase_may_write(resolved, project_root):
+                continue
+            if any(pattern.search(resolved.replace("\\", "/")) for pattern in patterns):
+                return True
+        return False
+    if not WRITE_PATTERN.search(command):
+        return False
+    normalized = command.replace("\\", "/")
+    return any(pattern.search(normalized) for pattern in patterns)
+
+
+def main():
+    utf8_output()
+    project_root = resolve_project_root(sys.argv[1] if len(sys.argv) > 1 else "")
+    plugin_root = resolve_plugin_root(sys.argv[2] if len(sys.argv) > 2 else "")
+
+    try:
+        data = json.load(sys.stdin)
+    except Exception:
+        return 0
+
+    tool = data.get("tool_name", "")
+    tool_input = data.get("tool_input", {}) or {}
+
+    if tool == "Bash":
+        command = tool_input.get("command", "")
+        patterns = to_patterns(load_policy(project_root)["paths"], anchored=False)
+        components = to_patterns(PLUGIN_PROTECTED, anchored=False)
+        plugin_blocked = not development_mode(project_root)
+        if writes_protected(command, patterns, project_root) or (
+            plugin_blocked and writes_protected(command, components, project_root)
+        ):
+            print(
+                "phase-gate: the command writes a protected path. The user must change it.",
+                file=sys.stderr,
+            )
+            return 2
+        return 0
+
+    path = tool_input.get("file_path", "")
+    if not path:
+        return 0
+
+    resolved = resolve_path(path, project_root)
+
+    content = tool_input.get("content") or tool_input.get("new_string") or ""
+    if tool in ["Write", "Edit"] and blocks_approval(content):
+        print(
+            "phase-gate: the content approves an artifact. Only the user approves.",
+            file=sys.stderr,
+        )
+        return 2
+
+    patterns = to_root_patterns(load_policy(project_root)["paths"])
+    plugin_blocked = is_plugin_protected(resolved, plugin_root) and not development_mode(project_root)
+    owner_writes = phase_may_write(resolved, project_root)
+    relative = relative_to_project(resolved, project_root)
+    if (is_project_protected(relative, patterns) and not owner_writes) or plugin_blocked:
+        print(f"phase-gate: the path '{resolved}' is protected. The user must change it.", file=sys.stderr)
+        return 2
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

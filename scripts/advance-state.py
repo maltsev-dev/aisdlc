@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""Moves the task to the next phase and records the transition.
+
+The script takes the lock of the task. The lock keeps two sessions from
+writing the state of the same task at the same time. The write replaces the
+old file in one step.
+
+Usage:
+    python aisdlc/scripts/advance-state.py <TASK-ID> <phase> <status> [--actor NAME] [--approved-by NAME] [--notes TEXT]
+"""
+
+import argparse
+import json
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import aisdlc  # noqa: E402
+import store  # noqa: E402
+
+
+def update_front_matter(path, status, approved_by):
+    """Write the status of the phase into the front matter of the artifact.
+
+    The agent never writes an approval. The script writes the word of the user
+    into the file, so the file shows the same truth as the state.
+    """
+    if not path.is_file():
+        return False
+    text = path.read_text(encoding="utf-8")
+    lines = text.splitlines(keepends=True)
+    if not lines or lines[0].strip() != "---":
+        return False
+    end = None
+    for index in range(1, len(lines)):
+        if lines[index].strip() == "---":
+            end = index
+            break
+    if end is None:
+        return False
+
+    value = approved_by if approved_by else "null"
+    changed = False
+    for index in range(1, end):
+        stripped = lines[index].strip()
+        newline = "\r\n" if lines[index].endswith("\r\n") else "\n"
+        if stripped.startswith("status:"):
+            lines[index] = f"status: {status}{newline}"
+            changed = True
+        elif stripped.startswith("approved_by:"):
+            lines[index] = f"approved_by: {value}{newline}"
+            changed = True
+    if changed:
+        path.write_text("".join(lines), encoding="utf-8")
+    return changed
+
+
+def sync_artifacts(task_dir, phase, status, approved_by):
+    """Write the status of the phase into the artifacts of the phase."""
+    front_status = "approved" if status in ["approved", "completed"] else "draft"
+    for file_name in aisdlc.ARTIFACTS.get(phase, []):
+        update_front_matter(task_dir / file_name, front_status, approved_by)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Move the task to the next phase.")
+    parser.add_argument("task_id")
+    parser.add_argument("phase", choices=aisdlc.PHASES)
+    parser.add_argument("status", choices=aisdlc.STATUSES)
+    parser.add_argument("--actor", default="agent")
+    parser.add_argument("--approved-by", default=None)
+    parser.add_argument("--notes", default="")
+    args = parser.parse_args()
+
+    task_dir = aisdlc.TASKS_DIR / args.task_id
+    if not task_dir.is_dir():
+        print(f"advance-state: the task '{args.task_id}' does not exist", file=sys.stderr)
+        return 2
+
+    state_path = task_dir / "state.json"
+
+    try:
+        with store.task_lock(args.task_id):
+            try:
+                state = json.loads(state_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                print(f"advance-state: the state of the task cannot be read ({exc})", file=sys.stderr)
+                return 2
+
+            current = state.get("current_phase")
+            phases = state.get("phases", {})
+
+            if args.status == "approved" and not args.approved_by:
+                print("advance-state: the status needs --approved-by", file=sys.stderr)
+                return 2
+
+            if args.status == "review_required":
+                count = int((phases.get(args.phase) or {}).get("attempts", 0) or 0) + 1
+                if count > aisdlc.MAX_ATTEMPTS:
+                    print(
+                        f"advance-state: the phase '{args.phase}' has {count} attempts. The user must decide.",
+                        file=sys.stderr,
+                    )
+                    return 1
+
+            if current != args.phase and not aisdlc.allowed_transition(current, args.phase, state):
+                print(
+                    f"advance-state: the phase '{args.phase}' does not follow the phase '{current}'",
+                    file=sys.stderr,
+                )
+                return 1
+
+            if current != args.phase:
+                for name in aisdlc.predecessors(args.phase, state):
+                    status = phases.get(name, {}).get("status")
+                    if status not in ["approved", "completed", "skipped"]:
+                        print(
+                            f"advance-state: the phase '{name}' has the status '{status}'. The gate blocks the transition.",
+                            file=sys.stderr,
+                        )
+                        return 1
+
+            phase = phases.setdefault(args.phase, {"artifact": None, "inputs": [], "depends_on": []})
+            previous_status = phase.get("status", "pending")
+            phase["status"] = args.status
+            attempts = int(phase.get("attempts", 0) or 0)
+            if args.status == "review_required":
+                attempts += 1
+            phase["attempts"] = attempts
+            if args.approved_by:
+                phase["approved_by"] = args.approved_by
+                phase["approved_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            if args.notes:
+                phase["notes"] = args.notes
+
+            state["current_phase"] = args.phase
+            state["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+            order = aisdlc.active_phases(state)
+            if args.status == "approved" and order and order[-1] == args.phase:
+                state["status"] = "completed"
+
+            state.setdefault("journal", []).append(
+                {
+                    "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "phase": args.phase,
+                    "from": previous_status,
+                    "to": args.status,
+                    "actor": args.actor,
+                    "reason": args.notes or "The phase moved.",
+                    "evidence": [],
+                }
+            )
+
+            store.write_state_atomic(state_path, state)
+            sync_artifacts(task_dir, args.phase, args.status, phase.get("approved_by"))
+    except TimeoutError as exc:
+        print(f"advance-state: the task is locked ({exc})", file=sys.stderr)
+        return 1
+
+    print(f"advance-state: the task '{args.task_id}' is in the phase '{args.phase}' with the status '{args.status}'")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

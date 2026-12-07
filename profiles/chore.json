@@ -1,0 +1,15 @@
+{
+  "type": "chore",
+  "label": "Chore",
+  "keywords": [
+    "upgrade", "dependency", "bump", "config", "ci", "pipeline", "lint", "format", "release",
+    "зависимост", "обновить", "конфиг", "пайплайн", "формат", "релиз"
+  ],
+  "required_phases": [],
+  "skipped_phases": ["design", "qa-plan"],
+  "phase_notes": {
+    "implement": "The implementation changes the configuration or the dependency. It keeps the checks green.",
+    "research": "The research finds the current version and the migration notes of the release."
+  },
+  "specializations": {}
+}

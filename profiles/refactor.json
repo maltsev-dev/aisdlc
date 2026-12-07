@@ -1,0 +1,19 @@
+{
+  "type": "refactor",
+  "label": "Refactoring",
+  "keywords": [
+    "refactor", "restructure", "cleanup", "clean up", "rename", "extract", "reorganize",
+    "рефактор", "переименовать", "вынести", "переструктурировать", "чистка"
+  ],
+  "required_phases": ["research", "design"],
+  "skipped_phases": [],
+  "phase_notes": {
+    "design": "The design fixes the target structure and the behaviour that must not change.",
+    "qa-plan": "The QA plan proves that the behaviour did not change.",
+    "implement": "The implementation changes the structure in small steps. Every step keeps the tests green."
+  },
+  "specializations": {
+    "backend": ["api", "database", "migration", "service", "бэкенд"],
+    "frontend": ["ui", "component", "css", "browser", "фронтенд"]
+  }
+}
