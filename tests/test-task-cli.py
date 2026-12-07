@@ -389,6 +389,8 @@ def make_git_project():
     project = Path(tempfile.mkdtemp(prefix="aisdlc-git-"))
     git_run(["init", "-q"], project)
     git_run(["symbolic-ref", "HEAD", "refs/heads/main"], project)
+    git_run(["config", "user.name", "test"], project)
+    git_run(["config", "user.email", "test@example.com"], project)
     (project / "README.md").write_text("first\n", encoding="utf-8")
     git_run(["add", "."], project)
     git_run(["-c", "user.email=test@example.com", "-c", "user.name=test",
