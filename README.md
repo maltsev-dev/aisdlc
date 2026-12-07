@@ -21,9 +21,9 @@ claude plugin install aisdlc@aisdlc-marketplace
 
 The scope of the install decides the reach. The scope `user` gives the plugin in every project on the machine. The scope `project` gives it to everyone who works in the repository.
 
-The target project needs `docs/tasks/` for the tasks and `docs/architecture/domain-map.md` for the class map of the target. The plugin ships a generic template of the map.
+The phase `/aisdlc:route` prepares the target project. The user runs no setup command before it. The phase runs `python aisdlc/scripts/task.py prepare-project`. The command creates `docs/tasks/` and `docs/architecture/domain-map.md` when they miss. It never overwrites a file of the target project. The user confirms the class of each path of the map. The plugin ships a generic template of the map.
 
-The status line is a project setting. Copy the block of the section "The status line" into the settings of the target repository and point it at the `scripts/statusline.sh` of the plugin.
+The command `init` stays optional. It prepares the project and writes the launcher of the status line. The status line is a project setting. Copy the block of the section "The status line" into the settings of the target repository and point it at the `scripts/statusline.sh` of the plugin.
 
 ### The first task
 
@@ -362,7 +362,7 @@ bash aisdlc/hooks/phase-gate.sh check TASK-001 research
 bash aisdlc/hooks/phase-gate.sh report
 ```
 
-The command `init` prepares the project of the user. It creates `docs/tasks/`, `docs/architecture/domain-map.md`, and the launcher of the status line.
+The command `init` stays optional. It prepares the project of the user and writes the launcher of the status line. The phase `route` prepares the project for a user who never runs it.
 
 ## The source material
 

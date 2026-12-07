@@ -23,7 +23,7 @@ A rule that never fires within a quarter becomes a removal candidate. A fact tha
 | ARCH-001 | A module never imports the private part of another module. | Judge | architecture owner | ADR-0005 |
 | ARCH-002 | The dependency direction follows the layers. The domain never depends on the delivery. | Judge | architecture owner | ADR-0005 |
 | ARCH-003 | A public contract changes only with an ADR. | Judge | architecture owner | ADR-0006 |
-| ARCH-004 | The framework scripts never write outside the task directories. | Deterministic | framework owner | ADR-0004 |
+| ARCH-004 | The framework scripts never write outside the task directories and the map of the paths of the project `docs/architecture/domain-map.md`. | Deterministic | framework owner | ADR-0004, ADR-0014 |
 | ARCH-005 | The gate configuration and the QA plan never change without the user approval. | Deterministic | framework owner | ADR-0007 |
 | ARCH-006 | A phase artifact holds no implementation code. Only the interface signatures. | Judge | framework owner | ADR-0003 |
 | ARCH-007 | The agents read the architecture knowledge base before the change. | Judge | architecture owner | ADR-0008 |

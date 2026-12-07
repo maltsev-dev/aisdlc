@@ -78,6 +78,8 @@ The phases 8 and 9 (deploy, end-to-end QA) belong to the CI pipeline. They do no
 
 The phase `/aisdlc:route` runs before the first phase. It decides which phases the task needs.
 
+The phase prepares the project first. The command `task.py prepare-project` creates `docs/tasks/` and `docs/architecture/domain-map.md` when they miss. It never overwrites a file of the project. The user confirms the class of each path of the map. The gate blocks every phase except `route` while the map misses or holds the marker of the template.
+
 | Type | Phases | Note |
 |---|---|---|
 | feature | the full cycle | The design and the QA plan are required. |
@@ -395,7 +397,8 @@ python aisdlc/scripts/advance-state.py TASK-001 design approved --actor <name> -
 python aisdlc/scripts/reply.py TASK-001                # the two lines of the footer
 bash aisdlc/scripts/create-worktree.sh TASK-001       # the worktree on the branch task/TASK-001. The command calls the task CLI.
 python aisdlc/scripts/task.py list                    # the tasks and their sessions
-python aisdlc/scripts/task.py init                    # prepare the project: the tasks, the domain map, the status line
+python aisdlc/scripts/task.py prepare-project        # create the missing paths of the project: the tasks, the domain map
+python aisdlc/scripts/task.py init                    # prepare the project and write the launcher of the status line
 python aisdlc/scripts/task.py current                 # the task of this session
 python aisdlc/scripts/task.py status                  # one line about the task of this session
 python aisdlc/scripts/task.py use TASK-001            # bind this session to the task
