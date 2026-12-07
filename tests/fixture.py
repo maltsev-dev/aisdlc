@@ -13,6 +13,18 @@ from pathlib import Path
 TASK_ID = "TASK-001"
 APPROVER = "demo-user"
 
+DOMAIN_MAP = """# Domain Map
+
+This file classifies the paths of the project of the test.
+
+| Path | Class | Why |
+|---|---|---|
+| `src/` | Core | The code of the product lives here. |
+| `docs/architecture/` | Supporting | The knowledge base feeds the judge. |
+"""
+
+DOMAIN_MAP_PATH = Path("docs") / "architecture" / "domain-map.md"
+
 ARTIFACTS = [
     (
         "00-enrich.md",
@@ -353,10 +365,28 @@ def build_state(task_id):
     }
 
 
+def write_domain_map(root, text=None):
+    """Write the map of the paths into the project. Return the path of the file."""
+    path = Path(root) / DOMAIN_MAP_PATH
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(DOMAIN_MAP if text is None else text, encoding="utf-8")
+    return path
+
+
+def remove_domain_map(root):
+    """Remove the map of the paths from the project. Return the path of the file."""
+    path = Path(root) / DOMAIN_MAP_PATH
+    if path.is_file():
+        path.unlink()
+    return path
+
+
 def build(root, task_id=TASK_ID):
     """Write the fixture task under the root. Return the path of the task directory."""
     task_dir = Path(root) / "docs" / "tasks" / task_id
     task_dir.mkdir(parents=True, exist_ok=True)
+
+    write_domain_map(root)
 
     state = build_state(task_id)
     (task_dir / "state.json").write_text(
