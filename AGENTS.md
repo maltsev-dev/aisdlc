@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
@@ -57,7 +57,7 @@ The framework ships as a plugin with the name `aisdlc`. The plugin namespaces it
 
 Load the framework with `claude --plugin-dir aisdlc`. Check it with `claude plugin validate aisdlc`.
 
-The project keeps its own files: `CLAUDE.md`, `.claude/settings.json`, `.claude/aisdlc-policy.json`, `tests/`, and `.github/workflows/`.
+The project keeps its own files: `AGENTS.md`, `.claude/settings.json`, `.claude/aisdlc-policy.json`, `tests/`, and `.github/workflows/`.
 
 ## Phase map
 
@@ -298,7 +298,7 @@ The source is the article of ZenML: "Evolving AI Coding Agent Workflows: From Re
 
 The full list lives in `aisdlc/docs/architecture/engineering-principles.md`.
 
-The agents read the policy from that file. The `CLAUDE.md` of the repository does not reach them. When you change the principles, change the file in `aisdlc/docs/architecture/`.
+The agents read the policy from that file. The `AGENTS.md` of the repository does not reach them. When you change the principles, change the file in `aisdlc/docs/architecture/`.
 
 ## Task layout
 
