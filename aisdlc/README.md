@@ -61,6 +61,8 @@ The command creates a path only when the path misses. It never overwrites a file
 
 The phase reads the map of the paths. The user confirms the class of each path. The agent writes the map of the project and removes the marker of the template.
 
+The user commits the file `docs/architecture/domain-map.md`. A worktree holds the file only when the git tracks it.
+
 The command `init` stays optional. It prepares the project and writes the launcher of the status line.
 
 ```bash

@@ -4,7 +4,8 @@
 The script checks the fields of the manifest, the paths of the components, and
 the front matter of every skill. It checks that every agent names the rules of
 its role. It checks that the template of the map of the paths starts with the
-marker of the constant. It uses the standard library only.
+marker of the constant. It checks that the skill of the route holds the same
+marker. It uses the standard library only.
 """
 
 import json
@@ -183,9 +184,35 @@ def check_domain_map_template():
     return errors
 
 
+def check_domain_map_marker_in_skill():
+    """Return the errors of the marker of the map in the skill of the route.
+
+    The skill reads the marker with the rule of the helper. The skill keeps
+    the marker in its text. The constant and the skill must agree.
+    """
+    errors = []
+    marker = getattr(aisdlc, "DOMAIN_MAP_MARKER", "")
+    if not marker:
+        return ["the module aisdlc holds no constant DOMAIN_MAP_MARKER"]
+
+    skill = PLUGIN_ROOT / "skills" / "route" / "SKILL.md"
+    if not skill.is_file():
+        return [f"the skill of the route is missing at {skill}"]
+
+    text = skill.read_text(encoding="utf-8")
+    if marker not in text:
+        errors.append(
+            "the skill of the route holds no marker of the map of the paths. "
+            f"The rule: the skill holds the line '{marker}'"
+        )
+
+    return errors
+
+
 def main():
     errors = check_manifest() + check_components() + check_principles()
     errors += check_domain_map_template()
+    errors += check_domain_map_marker_in_skill()
 
     for error in errors:
         print(f"ERROR: {error}")

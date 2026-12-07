@@ -20,6 +20,7 @@ claude --plugin-dir aisdlc
 |---|---|
 | `README.md` | the public description of the framework |
 | `aisdlc/docs/architecture/` | the policy and the knowledge base of the framework |
+| `docs/architecture/domain-map.md` | the class of each path of this repository. The review routing reads it |
 | `docs/source/` | the material the framework grew from |
 | `docs/audit/00-audit.md` | the audit of the framework and the known defects |
 | `tests/` | the checks of the framework. The tests build their fixture in a temporary directory |
@@ -32,12 +33,12 @@ The policy documents live in `aisdlc/docs/architecture/`.
 | `engineering-principles.md` | the rules the agents follow |
 | `architecture-rules.md` | the rules ARCH-001 and ARCH-002 |
 | `architecture-decisions.md` | the decisions of the framework |
-| `domain-map.md` | the class of each path. The review routing reads it |
+| `domain-map.md` | the default map of the plugin. A target project reads it |
 | `domain-model.md` | the entities of the framework |
 | `security-model.md` | the trust boundaries |
 | `system-overview.md` | the picture of the system |
 
-The rules for the protected paths point at `docs/architecture/`. That path is the layout of a target repository. The domain map of this repository sits at `aisdlc/docs/architecture/domain-map.md`.
+The rules for the protected paths point at `docs/architecture/`. That path is the layout of a target repository. The domain map of this repository sits at `docs/architecture/domain-map.md`. The file `aisdlc/docs/architecture/domain-map.md` holds the default map of the plugin.
 
 ## The plugin
 
@@ -357,7 +358,7 @@ Not every task needs every phase.
 
 ## Review routing
 
-Classify each changed path with `aisdlc/docs/architecture/domain-map.md` as Core, Supporting, or Generic.
+Classify each changed path with `docs/architecture/domain-map.md` as Core, Supporting, or Generic.
 
 - Core: the user reviews every PR.
 - Supporting: the user reviews about half of the PRs.

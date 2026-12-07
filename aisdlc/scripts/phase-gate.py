@@ -88,12 +88,13 @@ def map_blockers(target):
     if status == "missing":
         return [
             "the map of the paths is missing. "
-            "The phase route prepares the project and the user confirms the classes of the paths"
+            "The phase route prepares the project and the user confirms the classes of the paths "
+            f"in '{aisdlc.DOMAIN_MAP_PATH}'"
         ]
     if status == "template":
         return [
             "the map of the paths holds the marker of the template. "
-            "The user confirms the classes of the paths in 'docs/architecture/domain-map.md'"
+            f"The user confirms the classes of the paths in '{aisdlc.DOMAIN_MAP_PATH}'"
         ]
     return []
 

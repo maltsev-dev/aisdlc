@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the phase gate against the scenarios of the QA plan.
 
-The script holds the cases TC-01 to TC-05 of the fixture task.
+The script holds the cases TC-01 to TC-14 of the fixture task.
 It copies the project to a temporary directory.
 It builds the fixture task there.
 It changes the state of the task for every case.
@@ -345,7 +345,7 @@ def write_map(state):
     The state 'confirmed' holds rows and no marker. The state 'template' holds
     the marker of the template. The state 'missing' removes the file.
     """
-    path = TEMP / "docs" / "architecture" / "domain-map.md"
+    path = TEMP / aisdlc.DOMAIN_MAP_PATH
     if state == "missing":
         if path.is_file():
             path.unlink()
@@ -360,25 +360,29 @@ def write_map(state):
 
 
 def check_map_template():
-    """Check TC-11. The gate blocks a phase while the map holds the marker."""
+    """Check TC-12. The gate blocks a phase while the map holds the marker."""
     errors = []
     write_map("template")
     blockers = blockers_for(set_early, "research", remove=["01-questions.md", "02-research.md"])
     expected = "the map of the paths holds the marker of the template"
     if not any(expected in blocker for blocker in blockers):
-        errors.append(f"TC-11: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'")
+        errors.append(f"TC-12: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'")
     write_map("confirmed")
     return errors
 
 
 def check_map_missing():
-    """Check TC-12. The gate blocks a phase while the map of the project misses."""
+    """Check TC-11. The gate blocks a phase while the map of the project misses."""
     errors = []
     write_map("missing")
     blockers = blockers_for(set_early, "research", remove=["01-questions.md", "02-research.md"])
-    expected = "the map of the paths is missing"
+    expected = (
+        "the map of the paths is missing. "
+        "The phase route prepares the project and the user confirms the classes of the paths "
+        f"in '{aisdlc.DOMAIN_MAP_PATH}'"
+    )
     if not any(expected in blocker for blocker in blockers):
-        errors.append(f"TC-12: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'")
+        errors.append(f"TC-11: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'")
     write_map("confirmed")
     return errors
 

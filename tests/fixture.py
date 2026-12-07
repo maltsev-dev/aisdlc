@@ -8,7 +8,12 @@ It uses the standard library only.
 """
 
 import json
+import sys
 from pathlib import Path
+
+PLUGIN_ROOT = Path(__file__).resolve().parents[1] / "aisdlc"
+sys.path.insert(0, str(PLUGIN_ROOT / "scripts"))
+import aisdlc  # noqa: E402
 
 TASK_ID = "TASK-001"
 APPROVER = "demo-user"
@@ -22,8 +27,6 @@ This file classifies the paths of the project of the test.
 | `src/` | Core | The code of the product lives here. |
 | `docs/architecture/` | Supporting | The knowledge base feeds the judge. |
 """
-
-DOMAIN_MAP_PATH = Path("docs") / "architecture" / "domain-map.md"
 
 ARTIFACTS = [
     (
@@ -367,17 +370,9 @@ def build_state(task_id):
 
 def write_domain_map(root, text=None):
     """Write the map of the paths into the project. Return the path of the file."""
-    path = Path(root) / DOMAIN_MAP_PATH
+    path = Path(root) / aisdlc.DOMAIN_MAP_PATH
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(DOMAIN_MAP if text is None else text, encoding="utf-8")
-    return path
-
-
-def remove_domain_map(root):
-    """Remove the map of the paths from the project. Return the path of the file."""
-    path = Path(root) / DOMAIN_MAP_PATH
-    if path.is_file():
-        path.unlink()
     return path
 
 

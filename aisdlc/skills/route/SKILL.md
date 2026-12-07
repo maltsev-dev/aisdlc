@@ -22,7 +22,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/operator.md` for the ru
 ## Steps
 
 1. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prepare-project`. Report the result of the command. Report a failure of the command. The skill tells the user that the project is prepared only when the command succeeds.
-2. Read `docs/architecture/domain-map.md`. When the file starts with the line `<!-- aisdlc:domain-map-template -->`, the agent proposes a class for each path of the project. The agent asks the user to confirm the classes. The agent writes the map and removes the marker. When the file holds no marker, the agent reports that the map describes the project. The agent asks no question about the classes.
+2. Read `docs/architecture/domain-map.md`. When any line of the file holds the marker `<!-- aisdlc:domain-map-template -->`, the agent proposes a class for each path of the project. The agent asks the user to confirm the classes. The agent writes the map and removes the marker. When the file holds no marker, the agent reports that the map describes the project. The agent asks no question about the classes.
 3. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/route-task.py --text "<the request>" --task <TASK-ID>`.
 4. Read the type, the size, the phase list, and the notes.
 5. Ask the user to confirm the type and the size. Give the recommended answer.

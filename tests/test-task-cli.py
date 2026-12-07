@@ -666,7 +666,7 @@ def make_layout_project():
 
 
 def check_prepare_project():
-    """Check TC-18. The command creates the missing paths of the project."""
+    """Check TC-03, TC-04, TC-05 of the QA plan. The command creates the missing paths."""
     errors = []
 
     project = Path(tempfile.mkdtemp(prefix="aisdlc-layout-"))
@@ -725,7 +725,7 @@ def check_prepare_project():
 
 
 def check_init_keeps_the_behaviour():
-    """Check TC-19. The command init creates the layout, the launcher, and the settings."""
+    """Check TC-15, TC-16 of the QA plan. The command init creates the layout and the launcher."""
     errors = []
     project = Path(tempfile.mkdtemp(prefix="aisdlc-layout-"))
 
