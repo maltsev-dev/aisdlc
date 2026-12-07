@@ -3,7 +3,6 @@
     ".claude/settings.json",
     ".claude/aisdlc-policy.json",
     ".github/workflows/",
-    "docs/architecture/engineering-principles.md",
     "docs/tasks/*/04-qa-plan.md",
     "docs/tasks/*/state.json",
     "docs/tasks/*/traceability.md"

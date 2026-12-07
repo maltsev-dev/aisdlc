@@ -10,7 +10,9 @@ It never touches the repository.
 It uses the standard library only.
 """
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -170,7 +172,8 @@ def blockers_for(changes, target, remove=(), damage=()):
         (task_dir / name).write_text("# The artifact is broken.\n", encoding="utf-8")
 
     aisdlc.TASKS_DIR = TEMP / "docs" / "tasks"
-    return gate.check_transition(TASK, target)
+    with contextlib.redirect_stdout(io.StringIO()):
+        return gate.check_transition(TASK, target)
 
 
 def find_bash():

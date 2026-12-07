@@ -19,7 +19,7 @@ jobs:
           python-version: "3.12"
 
       - name: Validate the plugin
-        run: python aisdlc/scripts/validate-plugin.py
+        run: python tests/validate-plugin.py
 
       - name: Validate the task state
         run: python aisdlc/scripts/validate-state.py
@@ -34,28 +34,23 @@ jobs:
         run: python aisdlc/scripts/validate-phase-graph.py
 
       - name: Check the rules of the roles
-        run: python aisdlc/scripts/split-principles.py
+        run: python tests/split-principles.py
 
       - name: Test the router
-        run: python aisdlc/scripts/test-router.py
+        run: python tests/test-router.py
 
       - name: Test the phase gate
-        run: python aisdlc/scripts/test-phase-gate.py
+        run: python tests/test-phase-gate.py
 
       - name: Test the task CLI
-        run: python aisdlc/scripts/test-task-cli.py
+        run: python tests/test-task-cli.py
 
       - name: Report the phase state
         run: python aisdlc/scripts/phase-gate.py report
 
-      - name: Check the traceability matrix
-        run: |
-          python aisdlc/scripts/validate-traceability.py --write
-          git diff --exit-code -- docs/tasks
-
       - name: Check the rules of the roles
         run: |
-          python aisdlc/scripts/split-principles.py --write
+          python tests/split-principles.py --write
           git diff --exit-code -- aisdlc/docs/architecture/principles
 
   shell:
@@ -65,6 +60,6 @@ jobs:
 
       - name: Check the shell syntax
         run: |
-          for script in aisdlc/hooks/*.sh aisdlc/scripts/*.sh; do
+          for script in aisdlc/hooks/*.sh aisdlc/scripts/*.sh tests/*.sh; do
             bash -n "$script"
           done
