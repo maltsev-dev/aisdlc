@@ -12,6 +12,10 @@ The command of the phase carries the task id. Without it, read the task of the s
 
 The phase `route` runs before the other phases. It decides the phase list of the task.
 
+The phase `route` prepares the project as its first step. The command `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prepare-project` creates the folder `docs/tasks/` and the file `docs/architecture/domain-map.md` when they miss. It never overwrites a file of the project.
+
+The phase reads `docs/architecture/domain-map.md`. When the file holds the marker of the template, the agent proposes a class for each path of the project. The user confirms the classes. The agent writes the map and removes the marker. The question about the classes and the question about the routing go in one message.
+
 The task waits in the phase `route` until the router writes the decision. The field `routing` of the state file holds the decision. The gate blocks every other phase while the field `routing` is absent.
 
 The phase `route` ends with the command `advance-state.py <TASK-ID> route approved --approved-by <name> --arm-next`. The flag arms the first phase of the routing.
@@ -19,6 +23,8 @@ The phase `route` ends with the command `advance-state.py <TASK-ID> route approv
 ## The gate
 
 Check the gate before the work: `python ${CLAUDE_PLUGIN_ROOT}/scripts/phase-gate.py check <TASK-ID> <phase>`. Stop when the command fails. The blockers sit in the output of the command.
+
+The gate blocks every phase except `route` while the map of the paths of the project misses or holds the marker of the template. The phase `route` prepares the project, so the gate lets that phase start.
 
 ## The red gate
 

@@ -21,12 +21,16 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/operator.md` for the ru
 
 ## Steps
 
-1. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/route-task.py --text "<the request>" --task <TASK-ID>`.
-2. Read the type, the size, the phase list, and the notes.
-3. Ask the user to confirm the type and the size. Give the recommended answer.
-4. Run the router with `--write`. The script stores the decision and marks the skipped phases.
-5. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> route approved --approved-by <name> --arm-next`. The flag arms the first phase of the routing.
-6. Report the phase list and the next call.
+1. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prepare-project`. Report the result of the command. Report a failure of the command. The skill tells the user that the project is prepared only when the command succeeds.
+2. Read `docs/architecture/domain-map.md`. When any line of the file holds the marker `<!-- aisdlc:domain-map-template -->`, the agent proposes a class for each path of the project. The agent asks the user to confirm the classes. The agent writes the map and removes the marker. When the file holds no marker, the agent reports that the map describes the project. The agent asks no question about the classes.
+3. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/route-task.py --text "<the request>" --task <TASK-ID>`.
+4. Read the type, the size, the phase list, and the notes.
+5. Ask the user to confirm the type and the size. Give the recommended answer.
+6. Run the router with `--write`. The script stores the decision and marks the skipped phases.
+7. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> route approved --approved-by <name> --arm-next`. The flag arms the first phase of the routing.
+8. Report the phase list and the next call.
+
+The question about the map and the question about the routing go in one message when the map holds the marker.
 
 ## The state
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the phase gate against the scenarios of the QA plan.
 
-The script holds the cases TC-01 to TC-05 of the fixture task.
+The script holds the cases TC-01 to TC-06 and TC-11 to TC-14 of the fixture task.
 It copies the project to a temporary directory.
 It builds the fixture task there.
 It changes the state of the task for every case.
@@ -171,6 +171,7 @@ def blockers_for(changes, target, remove=(), damage=()):
     for name in damage:
         (task_dir / name).write_text("# The artifact is broken.\n", encoding="utf-8")
 
+    aisdlc.ROOT = TEMP
     aisdlc.TASKS_DIR = TEMP / "docs" / "tasks"
     with contextlib.redirect_stdout(io.StringIO()):
         return gate.check_transition(TASK, target)
@@ -338,6 +339,75 @@ def check_protection():
     return errors
 
 
+def write_map(state):
+    """Write the map of the paths of the temporary project. Return the path.
+
+    The state 'confirmed' holds rows and no marker. The state 'template' holds
+    the marker of the template. The state 'missing' removes the file.
+    """
+    path = TEMP / aisdlc.DOMAIN_MAP_PATH
+    if state == "missing":
+        if path.is_file():
+            path.unlink()
+        return path
+    if state == "template":
+        text = f"{aisdlc.DOMAIN_MAP_MARKER}\n{fixture.DOMAIN_MAP}"
+    else:
+        text = fixture.DOMAIN_MAP
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def check_map_template():
+    """Check TC-12. The gate blocks a phase while the map holds the marker."""
+    errors = []
+    write_map("template")
+    blockers = blockers_for(set_early, "research", remove=["01-questions.md", "02-research.md"])
+    expected = "the map of the paths holds the marker of the template"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(f"TC-12: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'")
+    write_map("confirmed")
+    return errors
+
+
+def check_map_missing():
+    """Check TC-11. The gate blocks a phase while the map of the project misses."""
+    errors = []
+    write_map("missing")
+    blockers = blockers_for(set_early, "research", remove=["01-questions.md", "02-research.md"])
+    expected = (
+        "the map of the paths is missing. "
+        "The phase route prepares the project and the user confirms the classes of the paths "
+        f"in '{aisdlc.DOMAIN_MAP_PATH}'"
+    )
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(f"TC-11: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'")
+    write_map("confirmed")
+    return errors
+
+
+def check_route_without_map():
+    """Check TC-13. The gate lets the phase route start while the map misses."""
+    errors = []
+    write_map("missing")
+    blockers = blockers_for(set_early, "route")
+    if any("map of the paths" in blocker for blocker in blockers):
+        errors.append(f"TC-13: the gate returned the blockers {blockers}. The test expects no blocker about the map")
+    write_map("confirmed")
+    return errors
+
+
+def check_map_confirmed():
+    """Check TC-14. The gate passes a phase while the map describes the project."""
+    errors = []
+    write_map("confirmed")
+    blockers = blockers_for(set_early, "research", remove=["01-questions.md", "02-research.md"])
+    if blockers:
+        errors.append(f"TC-14: the gate returned the blockers {blockers}. The test expects no blocker")
+    return errors
+
+
 def main():
     global TEMP, PRISTINE
 
@@ -354,6 +424,10 @@ def main():
         check_failed_validator,
         check_return,
         check_protection,
+        check_map_template,
+        check_map_missing,
+        check_route_without_map,
+        check_map_confirmed,
     ]:
         errors.extend(check())
 
@@ -366,7 +440,7 @@ def main():
         print(f"test-phase-gate: FAILED ({len(errors)} errors)")
         return 1
 
-    print("test-phase-gate: OK (6 cases)")
+    print("test-phase-gate: OK (10 cases)")
     return 0
 
 

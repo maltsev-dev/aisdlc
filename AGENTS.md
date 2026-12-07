@@ -20,6 +20,7 @@ claude --plugin-dir aisdlc
 |---|---|
 | `README.md` | the public description of the framework |
 | `aisdlc/docs/architecture/` | the policy and the knowledge base of the framework |
+| `docs/architecture/domain-map.md` | the class of each path of this repository. The review routing reads it |
 | `docs/source/` | the material the framework grew from |
 | `docs/audit/00-audit.md` | the audit of the framework and the known defects |
 | `tests/` | the checks of the framework. The tests build their fixture in a temporary directory |
@@ -32,12 +33,12 @@ The policy documents live in `aisdlc/docs/architecture/`.
 | `engineering-principles.md` | the rules the agents follow |
 | `architecture-rules.md` | the rules ARCH-001 and ARCH-002 |
 | `architecture-decisions.md` | the decisions of the framework |
-| `domain-map.md` | the class of each path. The review routing reads it |
+| `domain-map.md` | the default map of the plugin. A target project reads it |
 | `domain-model.md` | the entities of the framework |
 | `security-model.md` | the trust boundaries |
 | `system-overview.md` | the picture of the system |
 
-The rules for the protected paths point at `docs/architecture/`. That path is the layout of a target repository. The domain map of this repository sits at `aisdlc/docs/architecture/domain-map.md`.
+The rules for the protected paths point at `docs/architecture/`. That path is the layout of a target repository. The domain map of this repository sits at `docs/architecture/domain-map.md`. The file `aisdlc/docs/architecture/domain-map.md` holds the default map of the plugin.
 
 ## The plugin
 
@@ -77,6 +78,8 @@ The phases 8 and 9 (deploy, end-to-end QA) belong to the CI pipeline. They do no
 ## The router
 
 The phase `/aisdlc:route` runs before the first phase. It decides which phases the task needs.
+
+The phase prepares the project first. The command `task.py prepare-project` creates `docs/tasks/` and `docs/architecture/domain-map.md` when they miss. It never overwrites a file of the project. The user confirms the class of each path of the map. The gate blocks every phase except `route` while the map misses or holds the marker of the template.
 
 | Type | Phases | Note |
 |---|---|---|
@@ -355,7 +358,7 @@ Not every task needs every phase.
 
 ## Review routing
 
-Classify each changed path with `aisdlc/docs/architecture/domain-map.md` as Core, Supporting, or Generic.
+Classify each changed path with `docs/architecture/domain-map.md` as Core, Supporting, or Generic.
 
 - Core: the user reviews every PR.
 - Supporting: the user reviews about half of the PRs.
@@ -395,7 +398,8 @@ python aisdlc/scripts/advance-state.py TASK-001 design approved --actor <name> -
 python aisdlc/scripts/reply.py TASK-001                # the two lines of the footer
 bash aisdlc/scripts/create-worktree.sh TASK-001       # the worktree on the branch task/TASK-001. The command calls the task CLI.
 python aisdlc/scripts/task.py list                    # the tasks and their sessions
-python aisdlc/scripts/task.py init                    # prepare the project: the tasks, the domain map, the status line
+python aisdlc/scripts/task.py prepare-project        # create the missing paths of the project: the tasks, the domain map
+python aisdlc/scripts/task.py init                    # prepare the project and write the launcher of the status line
 python aisdlc/scripts/task.py current                 # the task of this session
 python aisdlc/scripts/task.py status                  # one line about the task of this session
 python aisdlc/scripts/task.py use TASK-001            # bind this session to the task

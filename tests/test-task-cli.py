@@ -4,7 +4,8 @@
 The script copies the project to a temporary directory.
 It builds the fixture task there.
 It never touches the tasks of the repository.
-It holds the cases TC-01 to TC-10.
+It holds the cases TC-01 to TC-17 of the file. The cases of the command
+`prepare-project` and of the command `init` carry the ids of the QA plan.
 It uses the standard library only.
 """
 
@@ -657,6 +658,97 @@ def check_commit_belongs_to_the_branch():
     return errors
 
 
+def make_layout_project():
+    """Create a project that holds the folders of the layout. Return the path."""
+    project = Path(tempfile.mkdtemp(prefix="aisdlc-layout-"))
+    (project / "docs" / "tasks").mkdir(parents=True)
+    (project / "docs" / "architecture").mkdir(parents=True)
+    return project
+
+
+def check_prepare_project():
+    """Check TC-03, TC-04, TC-05 of the QA plan. The command creates the missing paths."""
+    errors = []
+
+    project = Path(tempfile.mkdtemp(prefix="aisdlc-layout-"))
+    result = run_task_cli(["prepare-project"], project)
+    if result.returncode != 0:
+        errors.append(f"TC-03: the command prepare-project failed ({result.stderr.strip()})")
+    else:
+        lines = result.stdout.strip().splitlines()
+        if len(lines) != 1:
+            errors.append(f"TC-03: the command printed {len(lines)} lines. The test expects one line")
+        if "docs/tasks/" not in result.stdout:
+            errors.append(f"TC-03: the output names no folder of the tasks. The output: {result.stdout.strip()}")
+        if "docs/architecture/domain-map.md" not in result.stdout:
+            errors.append(f"TC-03: the output names no map of the paths. The output: {result.stdout.strip()}")
+    if not (project / "docs" / "tasks").is_dir():
+        errors.append("TC-03: the command created no folder for the tasks")
+    if not (project / "docs" / "architecture" / "domain-map.md").is_file():
+        errors.append("TC-03: the command created no map of the paths")
+
+    second = run_task_cli(["prepare-project"], project)
+    if second.returncode != 0:
+        errors.append(f"TC-03: the second call failed ({second.stderr.strip()})")
+    elif "the project holds the layout already" not in second.stdout:
+        errors.append(f"TC-03: the second call printed an unexpected output. The output: {second.stdout.strip()}")
+
+    shutil.rmtree(project, ignore_errors=True)
+
+    project = make_layout_project()
+    result = run_task_cli(["prepare-project"], project)
+    if result.returncode != 0:
+        errors.append(f"TC-04: the command prepare-project failed ({result.stderr.strip()})")
+    else:
+        if "docs/architecture/domain-map.md" not in result.stdout:
+            errors.append(f"TC-04: the output names no created map. The output: {result.stdout.strip()}")
+        if "docs/tasks" in result.stdout:
+            errors.append(f"TC-04: the output names the folder of the tasks. The output: {result.stdout.strip()}")
+    if not (project / "docs" / "architecture" / "domain-map.md").is_file():
+        errors.append("TC-04: the command created no map of the paths")
+
+    shutil.rmtree(project, ignore_errors=True)
+
+    project = make_layout_project()
+    map_path = project / "docs" / "architecture" / "domain-map.md"
+    map_path.write_text("# The map of the paths\n\n| Path | Class |\n| --- | --- |\n| src | Generic |\n", encoding="utf-8")
+    before = map_path.read_text(encoding="utf-8")
+    result = run_task_cli(["prepare-project"], project)
+    if result.returncode != 0:
+        errors.append(f"TC-05: the command prepare-project failed ({result.stderr.strip()})")
+    elif "the project holds the layout already" not in result.stdout:
+        errors.append(f"TC-05: the output does not state that the layout exists. The output: {result.stdout.strip()}")
+    if map_path.read_text(encoding="utf-8") != before:
+        errors.append("TC-05: the command overwrote the map of the paths")
+
+    shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
+def check_init_keeps_the_behaviour():
+    """Check TC-15 of the QA plan. The command init creates the layout and the launcher."""
+    errors = []
+    project = Path(tempfile.mkdtemp(prefix="aisdlc-layout-"))
+
+    result = run_task_cli(["init"], project)
+    if result.returncode != 0:
+        errors.append(f"TC-15: the command init failed ({result.stderr.strip()})")
+    else:
+        if str(project) not in result.stdout:
+            errors.append(f"TC-15: the output holds no root of the project. The output: {result.stdout.strip()}")
+        if "statusLine" not in result.stdout:
+            errors.append(f"TC-15: the output holds no block of the settings. The output: {result.stdout.strip()}")
+    if not (project / "docs" / "tasks").is_dir():
+        errors.append("TC-15: the command init created no folder for the tasks")
+    if not (project / "docs" / "architecture" / "domain-map.md").is_file():
+        errors.append("TC-15: the command init created no map of the paths")
+    if not (project / ".claude" / "aisdlc" / "statusline.sh").is_file():
+        errors.append("TC-15: the command init copied no launcher of the status line")
+
+    shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
 def main():
     fixture.build(TEMP, FIRST_TASK)
 
@@ -679,6 +771,8 @@ def main():
         check_prepare_conflict,
         check_gate_blocks_the_stale_branch,
         check_commit_belongs_to_the_branch,
+        check_prepare_project,
+        check_init_keeps_the_behaviour,
     ]:
         errors.extend(check())
 
@@ -691,7 +785,7 @@ def main():
         print(f"test-task-cli: FAILED ({len(errors)} errors)")
         return 1
 
-    print("test-task-cli: OK (17 cases)")
+    print("test-task-cli: OK (19 cases)")
     return 0
 
 

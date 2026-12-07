@@ -4,8 +4,9 @@
 The script reads the tool input as JSON on stdin. The path of the file sits
 in .tool_input.file_path. It uses the standard library only.
 
-The script prints the rule of the changed path. The rule comes from the domain
-map of the plugin. The agent reads it at the moment of the edit.
+The script prints the rule of the changed path. The rule comes from the map
+of the paths of the project. The map of the plugin stays the fallback. The
+agent reads it at the moment of the edit.
 """
 
 import json
@@ -98,9 +99,10 @@ def relative_to_project(path, project_root):
 def read_map():
     """Return the rules of the domain map. The key is the path. The value is the class.
 
-    The map of the project wins. The plugin holds the default map.
+    The map of the project wins. The plugin holds the default map. The pattern
+    of a row ignores the marker of the template.
     """
-    for path in [aisdlc.ROOT / "docs" / "architecture" / "domain-map.md", PLUGIN_MAP]:
+    for path in [aisdlc.ROOT / aisdlc.DOMAIN_MAP_PATH, PLUGIN_MAP]:
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
