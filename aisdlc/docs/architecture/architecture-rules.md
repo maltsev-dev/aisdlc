@@ -27,6 +27,7 @@ A rule that never fires within a quarter becomes a removal candidate. A fact tha
 | ARCH-005 | The gate configuration and the QA plan never change without the user approval. | Deterministic | framework owner | ADR-0007 |
 | ARCH-006 | A phase artifact holds no implementation code. Only the interface signatures. | Judge | framework owner | ADR-0003 |
 | ARCH-007 | The agents read the architecture knowledge base before the change. | Judge | architecture owner | ADR-0008 |
+| ARCH-008 | The cleanup removes only the files that the branch of the task added. | Deterministic | framework owner | ADR-0013 |
 
 ## Good and bad examples
 

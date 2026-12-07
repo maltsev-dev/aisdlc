@@ -17,7 +17,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aisdlc  # noqa: E402
+import cleanup  # noqa: E402
 import store  # noqa: E402
+import worktree as worktree_store  # noqa: E402
 
 
 def update_front_matter(path, status, approved_by):
@@ -96,6 +98,23 @@ def arm_next_phase(state, phase, actor):
     return target
 
 
+def commit_is_valid(task_id, commit):
+    """Return True when the branch of the task holds the commit.
+
+    The check does nothing when the project holds no git repository or when the
+    task holds no branch. The state keeps the value in both cases.
+    """
+    root = aisdlc.find_project_root()
+    if not worktree_store.in_git_repository(root):
+        return True
+    branch = worktree_store.branch_of(task_id)
+    if not worktree_store.ref_exists(root, branch):
+        return True
+    if not worktree_store.commit_exists(root, commit):
+        return False
+    return worktree_store.contains(root, branch, commit)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Move the task to the next phase.")
     parser.add_argument("task_id")
@@ -139,6 +158,13 @@ def main():
                     )
                     return 2
 
+            if args.commit and not commit_is_valid(args.task_id, args.commit):
+                print(
+                    f"advance-state: the commit '{args.commit}' is not in the branch of the task",
+                    file=sys.stderr,
+                )
+                return 1
+
             if args.status == "review_required":
                 count = int((phases.get(args.phase) or {}).get("attempts", 0) or 0) + 1
                 if count > aisdlc.MAX_ATTEMPTS:
@@ -164,6 +190,17 @@ def main():
                             file=sys.stderr,
                         )
                         return 1
+
+            if args.phase == "verify" and args.status in ["approved", "completed"]:
+                verdict = cleanup.check_task(args.task_id)
+                if verdict["status"] == "junk":
+                    names = ", ".join(verdict["paths"])
+                    print(
+                        f"advance-state: the task '{args.task_id}' holds the junk {names}. "
+                        f"Run 'task.py cleanup {args.task_id}' before the close.",
+                        file=sys.stderr,
+                    )
+                    return 1
 
             phase = phases.setdefault(args.phase, {"artifact": None, "inputs": [], "depends_on": []})
             previous_status = phase.get("status", "pending")

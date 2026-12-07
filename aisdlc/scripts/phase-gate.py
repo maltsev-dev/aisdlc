@@ -12,6 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aisdlc  # noqa: E402
+import worktree as worktree_store  # noqa: E402
 
 SCRIPTS = Path(__file__).resolve().parent
 VALIDATORS = [
@@ -37,6 +38,41 @@ def run_all_validators():
         if run_validator(name) != 0:
             failed.append(name)
     return failed
+
+
+def git_blockers(task_id, target):
+    """Return the reasons that the git of the task blocks the transition.
+
+    The gate of the phase 'verify' reads the branch of the task. The branch
+    must hold the trunk, so the review and the merge of the user meet no
+    conflict that the task could have avoided.
+    """
+    blockers = []
+    root = aisdlc.find_project_root()
+    if not worktree_store.in_git_repository(root):
+        return blockers
+
+    branch = worktree_store.branch_of(task_id)
+    if not worktree_store.ref_exists(root, branch):
+        blockers.append(
+            f"the branch '{branch}' does not exist. Run 'task.py worktree {task_id}'"
+        )
+        return blockers
+
+    if target != "verify":
+        return blockers
+
+    trunk = worktree_store.trunk_of(root)
+    if not trunk:
+        return blockers
+
+    if not worktree_store.contains(root, branch, trunk):
+        behind = worktree_store.commits_between(root, branch, trunk)
+        blockers.append(
+            f"the branch '{branch}' is behind the trunk '{trunk}' by {behind} commit(s). "
+            f"Run 'task.py sync {task_id}'"
+        )
+    return blockers
 
 
 def check_transition(task_id, target):
@@ -87,6 +123,8 @@ def check_transition(task_id, target):
     failed = run_all_validators()
     if failed:
         blockers.append(f"the validators failed: {', '.join(failed)}")
+
+    blockers.extend(git_blockers(task_id, target))
 
     return blockers
 

@@ -114,8 +114,18 @@
 
 **Status:** accepted
 
-**Context:** The trunk moves while a task runs. The branch of the task drifts from it. The conflict grows with every step. The merge at the end becomes a large conflict. The state of the branch drifts from the file of the task.
+**Context:** The trunk moves while a task runs. The branch of the task drifts from it. The conflict grows with every step. The merge at the end meets a conflict that the task could have avoided. The conflict of the trunk against the work of the task needs the context of the task. The user has no such context at the end of the task.
 
-**Decision:** The command `task.py sync <TASK-ID>` merges the trunk into the branch `task/<TASK-ID>` before every step of the phase `implement` and before the review. The merge happens in the worktree `.worktrees/<TASK-ID>`. The agent resolves a conflict and records the resolution. The user merges the branch of the task into the trunk. The agent never pushes. The command `task.py git <TASK-ID>` reads the state of the branch from the git. The file of the task holds no copy of that state.
+**Decision:** The command `task.py prepare <TASK-ID>` merges the branch `task/<TASK-ID>` and the trunk into the worktree of the agent. The agent runs the command before the step. The conflict stays in the worktree of the agent, so the agent resolves it where it works. The parent moves the branch of the task to the branch of the agent with the command `task.py ff`. The move carries the trunk into the branch of the task. The command `task.py sync <TASK-ID>` merges the trunk into the branch of the task before the review. The gate of the phase `verify` blocks a branch that lags behind the trunk. The user merges the branch of the task into the trunk. The agent never pushes. The command `task.py git <TASK-ID>` reads the state of the branch from the git. The file of the task holds no copy of that state.
 
-**Consequences:** The conflict stays small. The review reads a branch that holds the trunk. The merge of the user is a fast-forward when the trunk stands still. The state of the branch never drifts from the git.
+**Consequences:** The step of the agent stands on the current trunk. The branch of the task follows the trunk after every step. The conflict of the trunk meets the agent, not the user. The review reads a branch that holds the trunk. The merge of the user is a fast-forward when the trunk stands still. The state of the branch never drifts from the git.
+
+## ADR-0013: The cleanup of the task owns only the branch of the task
+
+**Status:** accepted
+
+**Context:** An implementation leaves files that must not reach master. The files are logs, cache folders, scratch scripts, and experiment files. The branch `task/<TASK-ID>` is the only path from an implementation to master. The rule "the diff holds no unrelated change" lives in the prompt of the implementer, and a model reads it. The root working directory holds the work of every window. A file of another task may sit there at the same time.
+
+**Decision:** The command `task.py cleanup <TASK-ID>` runs the cleanup in four steps. The step 1 runs the check commands of the plan. The step 2 removes the junk of the branch and of the worktree of the task. The step 3 runs the check commands again and brings the removed files back when a command fails. The step 4 removes the files that the check commands made and reports the files that no plan declares. The script removes a file only when the branch of the task added it, when the name matches a junk pattern, and when no plan of the repository declares it. The script never touches the root working directory. The script never touches another branch and never touches another worktree. The script writes outside the task directories. It writes only in the worktree of the task and in a temporary folder outside the repository. The script never merges a branch and never pushes.
+
+**Consequences:** The junk of a task never reaches master. The cleanup of one task never touches the work of another task. The removal waits for the check commands, so the cleanup cannot break the task. The amendment of ADR-0004 names the worktree of the task as the second place that a script writes.

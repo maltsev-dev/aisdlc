@@ -118,6 +118,7 @@ REQUIRED_SECTIONS = {
     "06-implement.md": ["## Steps", "## Commands and results"],
     "07-review.md": [
         "## Commands and results",
+        "## Cleanup",
         "## Findings",
         "## Requirement coverage",
         "## Not covered",
@@ -129,6 +130,42 @@ AC_PATTERN = re.compile(r"\bAC-\d+\b")
 TC_PATTERN = re.compile(r"\bTC-\d+\b")
 STEP_PATTERN = re.compile(r"^###\s+Step\s+(\S+?):", re.MULTILINE)
 SOURCE_PATTERN = re.compile(r"`([^`\n]+):(\d+)`")
+FILES_PATTERN = re.compile(r"^-\s*files:\s*\[(.*?)\]\s*$", re.MULTILINE)
+CHECK_PATTERN = re.compile(r"^-\s*check:\s*`(.+)`\s*$", re.MULTILINE)
+
+DEFAULT_JUNK_PATTERNS = [
+    "*.log",
+    "*.tmp",
+    "*.temp",
+    "*.bak",
+    "*.orig",
+    "*.rej",
+    "*~",
+    "*.pyc",
+    "*.pyo",
+    "*.class",
+    "*.o",
+    "*.swp",
+    "*.swo",
+    "__pycache__/",
+    ".pytest_cache/",
+    ".mypy_cache/",
+    ".ruff_cache/",
+    ".tox/",
+    "node_modules/",
+    "coverage/",
+    ".coverage",
+    "coverage.xml",
+    ".DS_Store",
+    "Thumbs.db",
+    "scratch*",
+    "scratchpad*",
+    "experiment*",
+    "tmp_*",
+    "temp_*",
+    "debug_*",
+    "probe*",
+]
 
 
 def find_tasks():

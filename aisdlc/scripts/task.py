@@ -15,6 +15,7 @@ Usage:
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py sync <TASK-ID>
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py ff <TASK-ID> <SOURCE-BRANCH>
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py git <TASK-ID>
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prepare <TASK-ID>
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py open <TASK-ID>
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py start <TASK-ID>
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py attach <TASK-ID>
@@ -34,6 +35,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aisdlc  # noqa: E402
+import cleanup as cleanup_store  # noqa: E402
 import session as session_store  # noqa: E402
 import store  # noqa: E402
 import worktree as worktree_store  # noqa: E402
@@ -526,8 +528,50 @@ def command_git(args):
     return 0
 
 
+def command_prepare(args):
+    """Bring the worktree of the agent up to date before a step."""
+    result = worktree_store.prepare(args.task_id)
+    if result["status"] == "conflict":
+        print(
+            f"task: the worktree and the task '{args.task_id}' conflict",
+            file=sys.stderr,
+        )
+        for name in result["conflicts"]:
+            print(f"  {name}", file=sys.stderr)
+        print("task: the agent resolves the conflict in this worktree", file=sys.stderr)
+        return 3
+    if result["status"] == "failed":
+        print(
+            f"task: the prepare of the task '{args.task_id}' failed ({result['message']})",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"task: the worktree holds the task '{args.task_id}' and the trunk '{result['trunk']}'")
+    if result["fetched"] and "up to date" not in result["fetched"]:
+        print(f"task: the fetch failed ({result['fetched']}). The trunk may be stale.", file=sys.stderr)
+    return 0
+
+
+def command_cleanup(args):
+    """Run the cleanup of the task. The command runs the four steps."""
+    if args.check:
+        verdict = cleanup_store.check_task(args.task_id)
+        if verdict["status"] == "junk":
+            for path in verdict["paths"]:
+                print(f"task: the branch of the task '{args.task_id}' holds the junk '{path}'")
+            return 1
+        if verdict["status"] == "skipped":
+            print(f"task: the cleanup of the task '{args.task_id}' is skipped. {verdict['reason']}")
+            return 0
+        print(f"task: the branch of the task '{args.task_id}' holds no junk")
+        return 0
+
+    report = cleanup_store.run_cleanup(args.task_id)
+    print(cleanup_store.format_report(report))
+    return 0 if report["status"] in ["passed", "skipped"] else 1
+
+
 def command_open(args):
-    """Start a session for the task in this terminal."""
     task_dir = aisdlc.TASKS_DIR / args.task_id
     if not task_dir.is_dir():
         print(f"task: the task '{args.task_id}' does not exist", file=sys.stderr)
@@ -641,6 +685,21 @@ def main():
     git_parser = subparsers.add_parser("git", help="Print the git state of the task.")
     git_parser.add_argument("task_id")
     git_parser.set_defaults(func=command_git)
+
+    prepare_parser = subparsers.add_parser(
+        "prepare", help="Bring the worktree up to date before a step."
+    )
+    prepare_parser.add_argument("task_id")
+    prepare_parser.set_defaults(func=command_prepare)
+
+    cleanup_parser = subparsers.add_parser(
+        "cleanup", help="Remove the junk that the branch of the task must not carry."
+    )
+    cleanup_parser.add_argument("task_id")
+    cleanup_parser.add_argument(
+        "--check", action="store_true", help="Report the junk without removing it."
+    )
+    cleanup_parser.set_defaults(func=command_cleanup)
 
     opener = subparsers.add_parser("open", help="Start a session for a task.")
     opener.add_argument("task_id")

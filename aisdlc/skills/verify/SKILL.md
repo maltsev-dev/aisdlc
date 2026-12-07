@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Check the change against the requirements and the approved design. Write the review report.
+description: Clean the branch of the task. Check the change against the requirements and the approved design. Write the review report.
 argument-hint: "<TASK-ID>"
 ---
 
@@ -19,13 +19,14 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
 ## Steps
 
 1. Read `00-enrich.md`, the approved `03-design.md`, and `06-plan.md`.
-2. Sync the branch of the task with the trunk: `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py sync <TASK-ID>`. The review reads the branch after the sync. A conflict goes back to the phase `implement`.
+2. Check the gate: `python ${CLAUDE_PLUGIN_ROOT}/scripts/phase-gate.py check <TASK-ID> verify`. When the gate reports that the branch of the task is behind the trunk, run `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py sync <TASK-ID>` and check the gate again. The command returns the code 3 when the merge conflicts. Then the agent `aisdlc:implementer` resolves the conflict in the worktree `.worktrees/<TASK-ID>`. The phase `implement` takes the task back when the conflict changes the meaning of the requirement.
 3. Print the git state of the task: `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py git <TASK-ID>`. The branch must have no commit that the trunk lacks. The report names the state.
-4. Run the checks. Record each command and its result.
-5. Launch the agent `aisdlc:arch-judge`. Give it the diff `git -C .worktrees/<TASK-ID> diff <trunk>...task/<TASK-ID>`, the design, and the architecture rules.
-6. Launch the agent `aisdlc:code-reviewer`. Give it the diff and the requirement coverage.
-7. Write `07-review.md`. Cover the commands, the findings, the requirement coverage, and the gaps.
-8. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> verify approved --approved-by <name> --commit <sha> --arm-next`. The flag arms the next phase. The task ends when the routing has no other phase.
+4. Run the cleanup: `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py cleanup <TASK-ID>`. The command runs the four steps. It runs the check commands of the plan twice. It removes the junk that the branch must not carry. It restores the removed files when a check command fails. The command returns the code 1 when a step fails. The report names the result of every step.
+5. Run the checks. Record each command and its result.
+6. Launch the agent `aisdlc:arch-judge`. Give it the diff `git -C .worktrees/<TASK-ID> diff <trunk>...task/<TASK-ID>`, the design, and the architecture rules.
+7. Launch the agent `aisdlc:code-reviewer`. Give it the diff and the requirement coverage.
+8. Write `07-review.md`. Cover the commands, the cleanup, the findings, the requirement coverage, and the gaps. The section `## Cleanup` holds the report of the script.
+9. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> verify approved --approved-by <name> --commit <sha> --arm-next`. The flag arms the next phase. The task ends when the routing has no other phase.
 
 ## Rules
 
@@ -34,6 +35,11 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
 - A red gate blocks the release. The user accepts the risk.
 - The merge of the branch of the task into the trunk belongs to the user. The agent never merges and never pushes.
 - The report names the commit of the branch of the task and the files of the diff.
+- The gate of the phase `verify` blocks a branch that lags behind the trunk. The review never reads such a branch.
+- The cleanup runs before the review. The reviewers read a branch without junk.
+- The cleanup never touches the root working directory. It reports the files of the root and removes none. The root holds the work of every window.
+- The cleanup never touches the branch of another task. It never touches the worktree of another task.
+- The script writes the report of the cleanup. The agent writes the artifact.
 - Skip the phases that the routing marks as skipped.
 
 ## Reply

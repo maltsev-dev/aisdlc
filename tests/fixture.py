@@ -220,6 +220,10 @@ Every criterion of the plan has one scenario.
 |---|---|
 | `python tests/validate-plugin.py` | OK |
 
+## Cleanup
+
+The branch of the task holds no junk. The cleanup removes nothing.
+
 ## Findings
 
 No finding.

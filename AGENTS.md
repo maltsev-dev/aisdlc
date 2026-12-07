@@ -379,6 +379,7 @@ python tests/test-phase-gate.py                 # the gate and the return
 python tests/test-task-cli.py                   # the tasks, the sessions, the lock
 python tests/test-reply.py                      # the handover and the footer of the reply
 python tests/test-traceability.py               # the traceability of a task without a QA plan
+python tests/test-cleanup.py                    # the cleanup of the branch of a task
 ```
 
 The four validators read every task under `docs/tasks/`. They take no task argument. The script `validate-plugin.py` checks the plugin only. The test scripts run every case. They have no flag for one case. The tests build their fixture in a temporary directory. The repository holds no task.
@@ -405,6 +406,8 @@ python aisdlc/scripts/task.py worktree TASK-001       # create the branch and th
 python aisdlc/scripts/task.py sync TASK-001            # merge the trunk into the branch of the task
 python aisdlc/scripts/task.py ff TASK-001 <BRANCH>     # move the branch of the task to the branch of the agent
 python aisdlc/scripts/task.py git TASK-001             # the state of the branch of the task
+python aisdlc/scripts/task.py prepare TASK-001         # bring the worktree up to date before a step
+python aisdlc/scripts/task.py cleanup TASK-001        # remove the junk that the branch must not carry
 python aisdlc/scripts/task.py open TASK-001           # start a session on the task
 ```
 
@@ -569,9 +572,10 @@ The agent never writes an approval into an artifact. Only the user approves. The
 
 - Read-only git is always allowed.
 - The command `task.py new` creates the branch `task/<TASK-ID>` and the worktree `.worktrees/<TASK-ID>`. The folder never enters the git.
-- The implementer agent works in the worktree of the harness. It merges the branch of the task before the step: `git merge --ff-only task/<TASK-ID>`.
-- The parent moves the branch of the task after the step: `task.py ff <TASK-ID> worktree-agent-<id>`. The move must be a fast-forward.
-- The command `task.py sync <TASK-ID>` merges the trunk into the branch of the task. It runs before every step and before the review.
+- The implementer agent works in the worktree of the harness. It brings the worktree up to date before the step: `task.py prepare <TASK-ID>`. The command merges the branch of the task and the trunk into the worktree of the agent. The conflict stays there, so the agent resolves it where it works.
+- The parent moves the branch of the task after the step: `task.py ff <TASK-ID> worktree-agent-<id>`. The move must be a fast-forward. The move carries the trunk into the branch of the task.
+- The command `task.py sync <TASK-ID>` merges the trunk into the branch of the task. It runs before the review.
+- The gate of the phase `verify` blocks a branch that lags behind the trunk. The review never reads such a branch.
 - The agent resolves a conflict inside the step. It records the file, the two sides, and the choice. It never discards a side to make the merge succeed.
 - A conflict that changes the meaning of the requirement stops the step. The user decides.
 - The agent never merges a branch and never pushes to a protected branch.

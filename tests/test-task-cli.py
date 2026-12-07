@@ -58,6 +58,10 @@ spec = importlib.util.spec_from_file_location("phase_gate", SCRIPTS / "phase-gat
 phase_gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(phase_gate)
 
+spec = importlib.util.spec_from_file_location("advance_state", SCRIPTS / "advance-state.py")
+advance_state = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(advance_state)
+
 FIRST_TASK = fixture.TASK_ID
 CREATED = ""
 
@@ -478,6 +482,181 @@ def check_sync():
     return errors
 
 
+def make_agent_worktree(project, name="worktree-agent-test"):
+    """Create the worktree of an agent. Return the path and the branch."""
+    path = project / ".worktrees" / name
+    git_run(["worktree", "add", "-b", name, str(path)], project)
+    return path, name
+
+
+def check_prepare():
+    """Check TC-14. The command prepare brings the worktree of the agent up to date."""
+    errors = []
+    project = make_git_project()
+
+    result = run_task_cli(["new", "The task with a prepare"], project)
+    if result.returncode != 0:
+        shutil.rmtree(project, ignore_errors=True)
+        return [f"TC-14: the command new failed ({result.stderr.strip()})"]
+
+    agent_path, agent_branch = make_agent_worktree(project)
+
+    (project / "trunk.txt").write_text("trunk\n", encoding="utf-8")
+    git_run(["add", "."], project)
+    git_run(["-c", "user.email=test@example.com", "-c", "user.name=test",
+             "commit", "-q", "-m", "the trunk moves"], project)
+
+    environment = dict(os.environ)
+    environment.pop("CLAUDE_PROJECT_DIR", None)
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "task.py"), "prepare", "TASK-001"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        cwd=str(agent_path), env=environment,
+    )
+    if result.returncode != 0:
+        errors.append(f"TC-14: the command prepare failed ({result.stderr.strip()})")
+
+    check = git_run(["merge-base", "--is-ancestor", "main", agent_branch], project)
+    if check.returncode != 0:
+        errors.append("TC-14: the command prepare left the worktree of the agent behind the trunk")
+
+    result = run_task_cli(["prepare", "TASK-001"], project)
+    if result.returncode != 1:
+        errors.append(
+            f"TC-14: the command prepare returned the code {result.returncode} in the root tree. "
+            "The test expects the code 1"
+        )
+    if "trunk" not in result.stderr:
+        errors.append(f"TC-14: the command prepare named no trunk. The output: {result.stderr.strip()}")
+
+    shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
+def check_prepare_conflict():
+    """Check TC-15. The command prepare reports a conflict of the trunk against the task."""
+    errors = []
+    project = make_git_project()
+
+    result = run_task_cli(["new", "The task with a conflict of the prepare"], project)
+    if result.returncode != 0:
+        shutil.rmtree(project, ignore_errors=True)
+        return [f"TC-15: the command new failed ({result.stderr.strip()})"]
+
+    agent_path, agent_branch = make_agent_worktree(project)
+    worktree = project / ".worktrees" / "TASK-001"
+
+    (project / "file.txt").write_text("trunk\n", encoding="utf-8")
+    git_run(["add", "."], project)
+    git_run(["-c", "user.email=test@example.com", "-c", "user.name=test",
+             "commit", "-q", "-m", "the trunk changes the file"], project)
+
+    (worktree / "file.txt").write_text("task\n", encoding="utf-8")
+    git_run(["add", "."], worktree)
+    git_run(["-c", "user.email=test@example.com", "-c", "user.name=test",
+             "commit", "-q", "-m", "the task changes the file"], worktree)
+
+    environment = dict(os.environ)
+    environment.pop("CLAUDE_PROJECT_DIR", None)
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "task.py"), "prepare", "TASK-001"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        cwd=str(agent_path), env=environment,
+    )
+    if result.returncode != 3:
+        errors.append(
+            f"TC-15: the command prepare returned the code {result.returncode}. The test expects the code 3"
+        )
+    if "file.txt" not in result.stderr:
+        errors.append(f"TC-15: the command prepare named no conflicted file. The output: {result.stderr.strip()}")
+
+    shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
+def check_gate_blocks_the_stale_branch():
+    """Check TC-16. The gate of the verify phase blocks a branch that lags behind the trunk."""
+    errors = []
+    project = make_git_project()
+
+    result = run_task_cli(["new", "The task with a stale branch"], project)
+    if result.returncode != 0:
+        shutil.rmtree(project, ignore_errors=True)
+        return [f"TC-16: the command new failed ({result.stderr.strip()})"]
+
+    environment = dict(os.environ)
+    environment["CLAUDE_PROJECT_DIR"] = str(project)
+    previous = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = str(project)
+    try:
+        blockers = phase_gate.git_blockers("TASK-001", "verify")
+        if blockers:
+            errors.append(
+                f"TC-16: the gate blocked a branch that holds the trunk. The blockers: {blockers}"
+            )
+
+        (project / "trunk.txt").write_text("trunk\n", encoding="utf-8")
+        git_run(["add", "."], project)
+        git_run(["-c", "user.email=test@example.com", "-c", "user.name=test",
+                 "commit", "-q", "-m", "the trunk moves"], project)
+
+        blockers = phase_gate.git_blockers("TASK-001", "verify")
+        expected = "is behind the trunk"
+        if not any(expected in blocker for blocker in blockers):
+            errors.append(
+                f"TC-16: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'"
+            )
+
+        result = run_task_cli(["sync", "TASK-001"], project)
+        if result.returncode != 0:
+            errors.append(f"TC-16: the command sync failed ({result.stderr.strip()})")
+
+        blockers = phase_gate.git_blockers("TASK-001", "verify")
+        if blockers:
+            errors.append(f"TC-16: the gate blocked the branch after the sync. The blockers: {blockers}")
+    finally:
+        if previous:
+            os.environ["CLAUDE_PROJECT_DIR"] = previous
+        else:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+
+    shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
+def check_commit_belongs_to_the_branch():
+    """Check TC-17. The state accepts only a commit that the branch of the task holds."""
+    errors = []
+    project = make_git_project()
+
+    result = run_task_cli(["new", "The task with a commit"], project)
+    if result.returncode != 0:
+        shutil.rmtree(project, ignore_errors=True)
+        return [f"TC-17: the command new failed ({result.stderr.strip()})"]
+
+    previous = os.environ.get("CLAUDE_PROJECT_DIR")
+    os.environ["CLAUDE_PROJECT_DIR"] = str(project)
+    try:
+        tip = git_run(["rev-parse", "task/TASK-001"], project).stdout.strip()
+        if not advance_state.commit_is_valid("TASK-001", tip):
+            errors.append("TC-17: the state rejected the commit of the branch of the task")
+
+        other = git_run(["rev-parse", "main"], project).stdout.strip()
+        if other != tip and advance_state.commit_is_valid("TASK-001", other):
+            errors.append("TC-17: the state accepted a commit that the branch of the task lacks")
+
+        if advance_state.commit_is_valid("TASK-001", "0000000000000000000000000000000000000000"):
+            errors.append("TC-17: the state accepted a commit that does not exist")
+    finally:
+        if previous:
+            os.environ["CLAUDE_PROJECT_DIR"] = previous
+        else:
+            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+
+    shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
 def main():
     fixture.build(TEMP, FIRST_TASK)
 
@@ -496,6 +675,10 @@ def main():
         check_project_root,
         check_worktree,
         check_sync,
+        check_prepare,
+        check_prepare_conflict,
+        check_gate_blocks_the_stale_branch,
+        check_commit_belongs_to_the_branch,
     ]:
         errors.extend(check())
 
@@ -508,7 +691,7 @@ def main():
         print(f"test-task-cli: FAILED ({len(errors)} errors)")
         return 1
 
-    print("test-task-cli: OK (13 cases)")
+    print("test-task-cli: OK (17 cases)")
     return 0
 
 

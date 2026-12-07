@@ -91,8 +91,43 @@ def remote_ahead(root, trunk):
     return commits_between(root, trunk, remote)
 
 
+def contains(root, branch, ref):
+    """Return True when the branch holds the reference."""
+    if not branch or not ref:
+        return False
+    code, _, _ = run_git(["merge-base", "--is-ancestor", ref, branch], cwd=root)
+    return code == 0
+
+
+def commit_exists(root, commit):
+    """Return True when the commit exists in the repository."""
+    if not commit:
+        return False
+    code, _, _ = run_git(["cat-file", "-e", f"{commit}^{{commit}}"], cwd=root)
+    return code == 0
+
+
+def current_branch(cwd=None):
+    """Return the name of the current branch. Return an empty string when the head is detached."""
+    code, out, _ = run_git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=cwd)
+    if code != 0 or out == "HEAD":
+        return ""
+    return out
+
+
+def has_remote(root, name="origin"):
+    """Return True when the repository holds the remote."""
+    code, out, _ = run_git(["remote"], cwd=root)
+    return code == 0 and name in out.split()
+
+
 def fetch(root):
-    """Fetch the remote. Return the message of the result."""
+    """Fetch the remote. Return the message of the result.
+
+    The function returns an empty string when the repository holds no remote.
+    """
+    if not has_remote(root):
+        return ""
     code, _, error = run_git(["fetch", "--quiet", "origin"], cwd=root)
     if code != 0:
         return error or "the fetch failed"
@@ -184,6 +219,83 @@ def sync(task_id, root=None):
         return result
 
     conflicts = conflicted_files(path)
+    if conflicts:
+        result["status"] = "conflict"
+        result["conflicts"] = conflicts
+        result["message"] = f"the trunk '{trunk}' and the task conflict in {len(conflicts)} file(s)"
+        return result
+
+    result["status"] = "failed"
+    result["message"] = error or out
+    return result
+
+
+def prepare(task_id, root=None, cwd=None):
+    """Bring the worktree of the agent up to date before a step.
+
+    The function merges the branch of the task and the trunk into the current
+    branch. It runs in the worktree of the agent. The conflict of the merge
+    stays in that worktree, so the agent resolves it where it works.
+
+    The function returns a dict with the keys status, trunk, conflicts, and
+    message. The status is 'ready', 'merged', 'conflict', or 'failed'.
+    """
+    root = Path(root) if root else aisdlc.find_project_root()
+    work = Path(cwd) if cwd else Path.cwd()
+    result = {"status": "", "trunk": "", "conflicts": [], "message": "", "fetched": ""}
+
+    if not in_git_repository(work):
+        result["status"] = "failed"
+        result["message"] = "the worktree holds no git repository"
+        return result
+
+    current = current_branch(work)
+    if current in LOCAL_TRUNKS:
+        result["status"] = "failed"
+        result["message"] = (
+            f"the command must not run on the trunk '{current}'. "
+            "Run it in the worktree of the agent"
+        )
+        return result
+
+    branch = branch_of(task_id)
+    if not ref_exists(work, branch):
+        result["status"] = "failed"
+        result["message"] = f"the branch '{branch}' does not exist"
+        return result
+
+    trunk = trunk_of(root)
+    result["trunk"] = trunk
+    if not trunk:
+        result["status"] = "failed"
+        result["message"] = "the repository holds no trunk branch"
+        return result
+
+    result["fetched"] = fetch(work)
+
+    code, out, error = run_git(["merge", "--ff-only", branch], cwd=work)
+    if code != 0:
+        code, out, error = run_git(["merge", "--no-edit", branch], cwd=work)
+        if code != 0:
+            conflicts = conflicted_files(work)
+            if conflicts:
+                result["status"] = "conflict"
+                result["conflicts"] = conflicts
+                result["message"] = (
+                    f"the branch '{branch}' and the worktree conflict in {len(conflicts)} file(s)"
+                )
+                return result
+            result["status"] = "failed"
+            result["message"] = error or out
+            return result
+
+    code, out, error = run_git(["merge", "--no-edit", trunk], cwd=work)
+    if code == 0:
+        result["status"] = "ready" if "Already up to date" in out else "merged"
+        result["message"] = out or f"the worktree holds the trunk '{trunk}'"
+        return result
+
+    conflicts = conflicted_files(work)
     if conflicts:
         result["status"] = "conflict"
         result["conflicts"] = conflicts

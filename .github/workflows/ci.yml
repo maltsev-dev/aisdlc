@@ -45,6 +45,9 @@ jobs:
       - name: Test the task CLI
         run: python tests/test-task-cli.py
 
+      - name: Test the cleanup
+        run: python tests/test-cleanup.py
+
       - name: Report the phase state
         run: python aisdlc/scripts/phase-gate.py report
 

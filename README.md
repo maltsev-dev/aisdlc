@@ -52,7 +52,93 @@ The commands run in the order of the phases.
 | `/aisdlc:qa-plan` | The agent writes the test scenarios. The traceability matrix holds no hole. |
 | `/aisdlc:plan` | The skill writes the outline and the plan. The script checks the phase graph. |
 | `/aisdlc:implement` | The skill runs one step of the plan in a worktree. The hooks and the CI check the change. |
-| `/aisdlc:verify` | The agents review the change. The CI runs the checks. |
+| `/aisdlc:verify` | The script cleans the branch. The agents review the change. The CI runs the checks. |
+
+### The flow
+
+```mermaid
+%%{init: {"theme":"base","themeVariables":{"background":"#f6f8fa","fontFamily":"Inter, Segoe UI, Helvetica, Arial, sans-serif","fontSize":"14px","edgeLabelBackground":"#f6f8fa","primaryTextColor":"#0f172a"}}}%%
+flowchart LR
+  subgraph Col1[" "]
+    direction TB
+    U(["User request"]) -->|"a new task"| R("0 Route<br/>the type and the size")
+    R -->|"HITL: confirm"| E("1 Enrich<br/>00-enrich.md · REQ")
+    E -->|"HITL: confirm"| S("2 Research<br/>02-research.md · the facts")
+    S -->|"script: every link"| D("3 Design<br/>03-design.md")
+  end
+  subgraph Col2[" "]
+    direction TB
+    Q("4 QA plan<br/>04-qa-plan.md · TC") -->|"script: the traceability"| P("5 Plan<br/>06-plan.md · AC and the steps")
+    P -->|"script: the phase graph"| I("6 Implement<br/>one step in a worktree")
+    I -->|"the hooks and the CI"| V("7 Verify<br/>07-review.md")
+    V -->|"an agent reviewer and the CI"| M(["The user merges the branch"])
+  end
+  Col1 -->|"HITL: approve"| Col2
+
+  classDef start fill:#e0f2fe,stroke:#0ea5e9,stroke-width:2px,color:#0f172a
+  classDef phase fill:#ffffff,stroke:#cbd5e1,stroke-width:1.5px,color:#0f172a
+  classDef merge fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#0f172a
+  class U start
+  class R,E,S,D,Q,P,I,V phase
+  class M merge
+
+  style Col1 fill:#eef2f7,stroke:#dde3ea,stroke-width:1px,color:#64748b
+  style Col2 fill:#eef2f7,stroke:#dde3ea,stroke-width:1px,color:#64748b
+
+  linkStyle 0 stroke:#94a3b8,stroke-width:2px
+  linkStyle 1,2 stroke:#f59e0b,stroke-width:3px
+  linkStyle 3 stroke:#60a5fa,stroke-width:2px
+  linkStyle 4 stroke:#60a5fa,stroke-width:2px
+  linkStyle 5 stroke:#60a5fa,stroke-width:2px
+  linkStyle 6 stroke:#2dd4bf,stroke-width:2px
+  linkStyle 7 stroke:#a78bfa,stroke-width:2px
+  linkStyle 8 stroke:#f59e0b,stroke-width:3px
+```
+
+The color of a link names the owner of the check: orange is the user (HITL), blue is a deterministic script, teal is the hooks and the CI, violet is an agent reviewer. The user answers in the main window. The other phases run in their own context.
+
+### The forks
+
+```mermaid
+%%{init: {"theme":"base","themeVariables":{"background":"#f6f8fa","fontFamily":"Inter, Segoe UI, Helvetica, Arial, sans-serif","fontSize":"14px","edgeLabelBackground":"#f6f8fa","primaryTextColor":"#0f172a"}}}%%
+flowchart TB
+  subgraph Routing[" "]
+    direction LR
+    R{"The router"} -->|"feature, refactor"| F("The full cycle")
+    R -->|"bugfix"| B("No design")
+    R -->|"tests"| T("The QA plan only")
+    R -->|"docs, chore"| D("No design, no QA plan")
+    R -->|"spike"| S("The research only")
+  end
+  subgraph Return[" "]
+    direction LR
+    G("A red gate") -->|"the task returns to"| P("The phase that made the artifact")
+    P -->|"the phase fixes the artifact"| G
+    G -->|"after 3 attempts"| U(["The user decides"])
+  end
+  Routing ~~~ Return
+
+  classDef pick fill:#ffffff,stroke:#cbd5e1,stroke-width:1.5px,color:#0f172a
+  classDef route fill:#ede9fe,stroke:#a78bfa,stroke-width:2px,color:#0f172a
+  classDef fail fill:#fee2e2,stroke:#ef4444,stroke-width:2px,color:#0f172a
+  classDef fix fill:#e0f2fe,stroke:#0ea5e9,stroke-width:2px,color:#0f172a
+  classDef user fill:#fef3c7,stroke:#f59e0b,stroke-width:2px,color:#0f172a
+  class F,B,T,D,S pick
+  class R route
+  class G fail
+  class P fix
+  class U user
+
+  style Routing fill:#eef2f7,stroke:#dde3ea,stroke-width:1px,color:#64748b
+  style Return fill:#eef2f7,stroke:#dde3ea,stroke-width:1px,color:#64748b
+
+  linkStyle 0,1,2,3,4 stroke:#a78bfa,stroke-width:2px
+  linkStyle 5 stroke:#ef4444,stroke-width:2px
+  linkStyle 6 stroke:#0ea5e9,stroke-width:2px
+  linkStyle 7 stroke:#f59e0b,stroke-width:2px
+```
+
+The router is violet. The red gate returns the task to the blue phase. The orange path ends at the user.
 
 ## The idea
 
@@ -259,6 +345,7 @@ python tests/test-phase-gate.py
 python tests/test-task-cli.py
 python tests/test-reply.py
 python tests/test-traceability.py
+python tests/test-cleanup.py
 python aisdlc/scripts/task.py init
 python aisdlc/scripts/route-task.py --text "<the request>" --task TASK-001 --write
 python aisdlc/scripts/validate-state.py
@@ -270,6 +357,7 @@ python aisdlc/scripts/reply.py TASK-001
 python aisdlc/scripts/task.py list
 python aisdlc/scripts/task.py current
 python aisdlc/scripts/task.py use TASK-001
+python aisdlc/scripts/task.py cleanup TASK-001
 bash aisdlc/hooks/phase-gate.sh check TASK-001 research
 bash aisdlc/hooks/phase-gate.sh report
 ```

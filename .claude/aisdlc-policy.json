@@ -6,5 +6,11 @@
     "docs/tasks/*/04-qa-plan.md",
     "docs/tasks/*/state.json",
     "docs/tasks/*/traceability.md"
-  ]
+  ],
+  "cleanup": {
+    "junk_patterns": [],
+    "junk_patterns_remove": [],
+    "extra_checks": [],
+    "undeclared_fails": false
+  }
 }
