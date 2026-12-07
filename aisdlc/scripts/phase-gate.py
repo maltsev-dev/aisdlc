@@ -105,9 +105,12 @@ def report():
             continue
         print(f"{task_dir.name}: the phase is '{state.get('current_phase')}', the task is '{state.get('status')}'")
         phases = state.get("phases", {})
+        route_status = phases.get(aisdlc.ROUTE, {}).get("status", "")
+        if not route_status:
+            route_status = "approved" if aisdlc.routed_phases(state) else "queued"
         for name in [aisdlc.ROUTE] + aisdlc.PHASES:
-            phase = phases.get(name, {})
-            print(f"  {name}: {phase.get('status', 'unknown')}")
+            status = route_status if name == aisdlc.ROUTE else phases.get(name, {}).get("status", "unknown")
+            print(f"  {name}: {status}")
 
     return 0
 
