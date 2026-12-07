@@ -41,14 +41,14 @@ The audit is a heuristic. It does not prove the absence of a defect.
 | Implement: the code and the pull request slices | The agent `implementer` runs in a worktree. One step yields one commit slice. | pass |
 | Use the control flow for the control flow | The state machine, the validators, and the phase gate decide the transitions. | pass |
 | Keep the prompt under 40 instructions | Every skill holds 8 to 12 instructions. Every agent holds 8 to 12. | pass |
-| Keep the stage in its own context | The researcher, the qa-planner, and the implementer run apart. The context section of `CLAUDE.md` sets the rule for the main window. | pass |
+| Keep the stage in its own context | The researcher, the qa-planner, and the implementer run apart. The context section of `AGENTS.md` sets the rule for the main window. | pass |
 | Keep the decision in a Markdown artifact | The front-matter contract. The phase reads the artifact, not the chat. | pass |
 | Confirm the design before the tactical work | The user approves the design. The user reviews the outline. The user approves the plan. | pass |
 | The code owner accepts the design before the implementation | The skill `/aisdlc:implement` holds the rule. The map of the domains sets the Core class. | pass |
 | The owner reads the production code | The review routing and the git rules. | pass |
 | The research must stay blind | The validator rejects the proposal words. The agent has no design. | pass |
 | No horizontal plans | The rule of the skill `/aisdlc:plan`. The step size stays under 400 lines. | pass |
-| No context bloat | The context section of `CLAUDE.md`. The framework never compacts. | pass |
+| No context bloat | The context section of `AGENTS.md`. The framework never compacts. | pass |
 | No copy of the degraded patterns | The rule of the skill `/aisdlc:research`. | pass |
 
 **Result:** the framework covers every principle of the article. Three defects were found and fixed during the audit.
@@ -70,7 +70,7 @@ The audit is a heuristic. It does not prove the absence of a defect.
 | The judge has no calibration set | The accuracy of the judge is unmeasured. The false findings cost the trust of the team. | The user decides the effort. |
 | The rule of the invalidation after a change of an approved artifact stays open | A stale QA plan can stay approved after a change of the design. | The state file holds the field `content_hash`. The script does not use it yet. |
 | The framework holds no deterministic architecture test | The rules ARCH-001 and ARCH-002 rest on the judge alone. | The tools are ArchUnit, dependency-cruiser, and import-linter. |
-| The guard covers the file tools only | An agent with the shell can write a protected path. The rule of `CLAUDE.md` asks the user for the authorization. | The user reviews the diff of a protected path. |
+| The guard covers the file tools only | An agent with the shell can write a protected path. The rule of `AGENTS.md` asks the user for the authorization. | The user reviews the diff of a protected path. |
 | The phases of the main window share one context | The `enrich`, the `design`, and the `plan` phases run in the main window. The user answers there. | The context section asks for a new session at the boundary of the large stages. |
 
 ## 5. The checks of the repository

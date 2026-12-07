@@ -40,7 +40,7 @@ The phases 8 and 9 belong to the pipeline. The deploy, the smoke tests, and the 
 | Subagents | The specialised work in a separate context. |
 | Hooks | The technical checks on the events of the agent. |
 | Scripts | The checks of the artifacts, the states, and the transitions. |
-| `CLAUDE.md` | The engineering policy of the repository. |
+| `AGENTS.md` | The engineering policy of the repository. |
 | Git worktree | The isolation of the implementation. |
 | CI | The last technical instance. |
 
