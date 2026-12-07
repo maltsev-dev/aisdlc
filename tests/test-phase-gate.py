@@ -46,7 +46,7 @@ TEMP = None
 PRISTINE = None
 
 SKIP_NAMES = {".git", ".worktrees", "__pycache__"}
-SKIP_PATHS = {".claude/aisdlc", ".claude/aisdlc-dev-mode"}
+SKIP_PATHS = {".claude/aisdlc", ".claude/aisdlc-dev-mode", "docs/tasks"}
 
 
 def ignore_entry(path, names):

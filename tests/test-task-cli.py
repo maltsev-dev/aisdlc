@@ -26,7 +26,7 @@ HOOKS = PLUGIN_ROOT / "hooks"
 
 TEMP = Path(tempfile.mkdtemp(prefix="aisdlc-test-"))
 SKIP_NAMES = {".git", ".worktrees", "__pycache__"}
-SKIP_PATHS = {".claude/aisdlc", ".claude/aisdlc-dev-mode"}
+SKIP_PATHS = {".claude/aisdlc", ".claude/aisdlc-dev-mode", "docs/tasks"}
 
 
 def ignore_entry(path, names):
