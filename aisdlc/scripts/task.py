@@ -6,6 +6,7 @@ opens a session for a task. The status line imports the flow helpers of it.
 
 Usage:
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py init
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prepare-project
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py list [--json]
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py current [--json]
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py use <TASK-ID>
@@ -449,6 +450,37 @@ def command_init(args):
     return 0
 
 
+def relative_paths(created):
+    """Return the created paths relative to the root of the project.
+
+    The function uses the separator of the plugin. The path of a folder ends
+    with a slash. The function returns the path as it stands when the path
+    leaves the root of the project.
+    """
+    paths = []
+    for path in created:
+        absolute = Path(path)
+        try:
+            relative = absolute.relative_to(aisdlc.ROOT)
+        except ValueError:
+            relative = absolute
+        text = relative.as_posix()
+        if absolute.is_dir() and not text.endswith("/"):
+            text += "/"
+        paths.append(text)
+    return paths
+
+
+def command_prepare_project(args):
+    """Create the missing paths of the project. Print one line about the result."""
+    created = aisdlc.ensure_project_layout()
+    if not created:
+        print("task: the project holds the layout already")
+        return 0
+    print(f"task: the project is prepared. Created: {', '.join(relative_paths(created))}")
+    return 0
+
+
 def command_new(args):
     """Create a task and print the command that routes it."""
     state_path = create_task(args.title, args.type, args.size)
@@ -644,6 +676,11 @@ def main():
 
     initializer = subparsers.add_parser("init", help="Prepare the project of the user.")
     initializer.set_defaults(func=command_init)
+
+    preparer = subparsers.add_parser(
+        "prepare-project", help="Create the missing paths of the project."
+    )
+    preparer.set_defaults(func=command_prepare_project)
 
     listing = subparsers.add_parser("list", help="List the tasks of the repository.")
     listing.add_argument("--json", action="store_true")
