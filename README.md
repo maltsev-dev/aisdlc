@@ -2,6 +2,58 @@
 
 A reusable engineering workflow for coding agents. The framework defines the phases, the artifact contract, the agent permissions, and the machine checks that decide whether the work may move on.
 
+## The journey
+
+### The install
+
+The plugin sits in the marketplace of this repository. In a Claude Code session:
+
+```text
+/plugin install aisdlc --marketplace maltsev-dev/aisdlc
+```
+
+In the shell:
+
+```bash
+claude plugin marketplace add maltsev-dev/aisdlc
+claude plugin install aisdlc@aisdlc-marketplace
+```
+
+The scope of the install decides the reach. The scope `user` gives the plugin in every project on the machine. The scope `project` gives it to everyone who works in the repository.
+
+The target project needs `docs/tasks/` for the tasks and `docs/architecture/domain-map.md` for the class map of the target. The plugin ships a generic template of the map.
+
+The status line is a project setting. Copy the block of the section "The status line" into the settings of the target repository and point it at the `scripts/statusline.sh` of the plugin.
+
+### The first task
+
+The reader creates a task with the script:
+
+```bash
+python aisdlc/scripts/task.py new "<the request>"
+```
+
+The router proposes the type and the size of the task. The user confirms the decision.
+
+```text
+/aisdlc:route TASK-001
+```
+
+### The phase commands
+
+The commands run in the order of the phases.
+
+| Command | What it does |
+|---|---|
+| `/aisdlc:route` | The router proposes the type and the size of the task. The user confirms. |
+| `/aisdlc:enrich` | The skill writes the requirement of the task. The user confirms it. |
+| `/aisdlc:research` | The agent answers the questions of the research. The script checks every link. |
+| `/aisdlc:design` | The skill writes the design. The user approves it. |
+| `/aisdlc:qa-plan` | The agent writes the test scenarios. The traceability matrix holds no hole. |
+| `/aisdlc:plan` | The skill writes the outline and the plan. The script checks the phase graph. |
+| `/aisdlc:implement` | The skill runs one step of the plan in a worktree. The hooks and the CI check the change. |
+| `/aisdlc:verify` | The agents review the change. The CI runs the checks. |
+
 ## The idea
 
 **No agent decides on its own that the work is good enough to move on.** The transition belongs to a deterministic script, an agent reviewer, or the user.
@@ -37,16 +89,16 @@ The repository holds no task. The tasks of a project live in `docs/tasks/` of th
 
 ## The phases
 
-| # | Phase | Mechanism | Artifact | Gate |
-|---|---|---|---|---|
-| 0 | Route | skill `/aisdlc:route` | `state.json` | the user confirms the type and the size |
-| 1 | Enrich | skill `/aisdlc:enrich` | `00-enrich.md` | the user confirms |
-| 2 | Research | agent `aisdlc:researcher` | `01-questions.md`, `02-research.md` | the script checks the links |
-| 3 | Design | skill `/aisdlc:design`, agent `aisdlc:arch-judge` | `03-design.md` | the user approves |
-| 4 | QA plan | skill `/aisdlc:qa-plan`, agent `aisdlc:qa-planner` | `04-qa-plan.md` | the traceability matrix |
-| 5 | Plan | skill `/aisdlc:plan` | `05-outline.md`, `06-plan.md` | the phase graph |
-| 6 | Implement | skill `/aisdlc:implement`, agent `aisdlc:implementer` | `06-implement.md` | the hooks and the CI |
-| 7 | Verify | skill `/aisdlc:verify`, agents `aisdlc:arch-judge`, `aisdlc:code-reviewer` | `07-review.md` | the CI |
+| # | Phase | Mechanism | Artifact | Gate | Owner |
+|---|---|---|---|---|---|
+| 0 | Route | skill `/aisdlc:route` | `state.json` | the user confirms the type and the size | the user |
+| 1 | Enrich | skill `/aisdlc:enrich` | `00-enrich.md` | the user confirms | the user |
+| 2 | Research | agent `aisdlc:researcher` | `01-questions.md`, `02-research.md` | the script checks the links | the deterministic script |
+| 3 | Design | skill `/aisdlc:design`, agent `aisdlc:arch-judge` | `03-design.md` | the user approves | the user |
+| 4 | QA plan | skill `/aisdlc:qa-plan`, agent `aisdlc:qa-planner` | `04-qa-plan.md` | the traceability matrix | the deterministic script |
+| 5 | Plan | skill `/aisdlc:plan` | `05-outline.md`, `06-plan.md` | the phase graph | the deterministic script |
+| 6 | Implement | skill `/aisdlc:implement`, agent `aisdlc:implementer` | `06-implement.md` | the hooks and the CI | the deterministic script |
+| 7 | Verify | skill `/aisdlc:verify`, agents `aisdlc:arch-judge`, `aisdlc:code-reviewer` | `07-review.md` | the CI | the agent reviewer |
 
 The deploy and the end-to-end QA run in the pipeline.
 
@@ -153,27 +205,6 @@ repository/
 | `claude --plugin-dir aisdlc` | Loads the framework from this folder. Use it in this repository. |
 | `claude plugin validate aisdlc` | Checks the manifest and the components. |
 | `/aisdlc:plan TASK-001` | Runs the phase of the framework. |
-
-## The install
-
-The plugin sits in the marketplace of this repository. In a Claude Code session:
-
-```text
-/plugin install aisdlc --marketplace maltsev-dev/aisdlc
-```
-
-In the shell:
-
-```bash
-claude plugin marketplace add maltsev-dev/aisdlc
-claude plugin install aisdlc@aisdlc-marketplace
-```
-
-The scope of the install decides the reach. The scope `user` gives the plugin in every project on the machine. The scope `project` gives it to everyone who works in the repository.
-
-The target project needs `docs/tasks/` for the tasks and `docs/architecture/domain-map.md` for the class map of the target. The plugin ships a generic template of the map.
-
-The status line is a project setting. Copy the block above into the settings of the target repository and point it at the `scripts/statusline.sh` of the plugin.
 
 ## The protection
 
