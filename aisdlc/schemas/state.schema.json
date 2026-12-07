@@ -54,6 +54,7 @@
           "status": {
             "enum": [
               "pending",
+              "queued",
               "in_progress",
               "review_required",
               "approved",

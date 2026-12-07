@@ -32,7 +32,9 @@ Return a list of findings. Each finding holds the summary, the failure scenario,
 End the reply with two lines:
 
     Phase: verify — <the status from state.json>
-    Next: /aisdlc:implement <TASK-ID> <STEP-ID> when the findings block the release, else the task is closed
+    Next: none
+
+Write `Next: none` because the verify phase closes the task. The status comes from `state.json`.
 
 ## Completion criteria
 

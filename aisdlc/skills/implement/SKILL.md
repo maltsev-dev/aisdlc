@@ -23,8 +23,8 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
 3. Launch the agent `aisdlc:implementer` with the step. The agent runs in an isolated worktree. The agent writes the tests first.
 4. Run the check command of the step. Record the result.
 5. Write the result into `06-implement.md`.
-6. Move the task: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> implement in_progress --actor <name>`. Stop after two failed attempts.
-7. Close the phase when the last step of the task passes: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> implement completed --actor <name> --notes "the steps of the task pass"`.
+6. Mark the phase after two failed attempts: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> implement review_required --actor <name> --notes "the step failed twice"`.
+7. Close the phase when the last step of the task passes: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> implement completed --actor <name> --notes "the steps of the task pass" --arm-next`. The flag arms the next phase.
 
 ## Rules
 
@@ -37,4 +37,4 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
 
 ## Reply
 
-The contract in `docs/phase-contract.md` holds the format of the reply. The next phase is ``.
+The contract in `docs/phase-contract.md` holds the format of the reply. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/reply.py <TASK-ID>` and paste the two lines of the output.

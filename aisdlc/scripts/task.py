@@ -80,29 +80,41 @@ def current_step(task_dir):
     return None, total
 
 
+def phase_status(state, phase):
+    """Return the status of the phase. Return an empty string."""
+    return ((state.get("phases") or {}).get(phase) or {}).get("status", "")
+
+
+def phase_command(phase, task_id, task_dir):
+    """Return the command that starts the phase. Return an empty string."""
+    skill = SKILL_OF_PHASE.get(phase, "")
+    if not skill:
+        return ""
+    if phase == "implement":
+        step, _ = current_step(task_dir)
+        if step:
+            return f"/aisdlc:implement {task_id} {step}"
+    return f"/aisdlc:{skill} {task_id}"
+
+
 def next_command(state, task_dir):
-    """Return the command of the next phase. Return an empty string at the end."""
+    """Return the command that moves the task forward. Return an empty string at the end."""
     routing = state.get("routing") or {}
+    task_id = Path(task_dir).name
     if not routing.get("phases"):
-        return f"/aisdlc:route {Path(task_dir).name}"
+        return f"/aisdlc:route {task_id}"
     phases = routing["phases"]
     current = state.get("current_phase", "")
-    if current in phases:
-        if current == "implement":
-            step, _ = current_step(task_dir)
-            if step:
-                return f"/aisdlc:implement {Path(task_dir).name} {step}"
-        index = phases.index(current)
-        if index + 1 < len(phases):
-            target = phases[index + 1]
-            skill = SKILL_OF_PHASE.get(target)
-            if skill == "implement":
-                step, _ = current_step(task_dir)
-                if step:
-                    return f"/aisdlc:implement {Path(task_dir).name} {step}"
-                return f"/aisdlc:implement {Path(task_dir).name}"
-            if skill:
-                return f"/aisdlc:{skill} {Path(task_dir).name}"
+    if current not in phases:
+        return ""
+    status = phase_status(state, current)
+    if current == "implement":
+        return phase_command(current, task_id, task_dir)
+    if status in ["queued", "review_required"]:
+        return phase_command(current, task_id, task_dir)
+    target = aisdlc.next_phase(current, state)
+    if target:
+        return phase_command(target, task_id, task_dir)
     return ""
 
 

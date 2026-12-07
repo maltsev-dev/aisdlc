@@ -41,7 +41,7 @@ def check_task(task_dir):
 
         for file_name in file_names:
             path = aisdlc.artifact_path(task_dir, file_name)
-            if status in ["pending", "blocked", "in_progress"]:
+            if status in ["pending", "queued", "blocked", "in_progress"]:
                 if path.is_file() and path.stat().st_size == 0:
                     errors.append(
                         f"{task_dir.name}: the file '{file_name}' is empty. "

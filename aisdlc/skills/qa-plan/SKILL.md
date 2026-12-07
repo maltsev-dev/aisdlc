@@ -22,7 +22,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
 2. Launch the agent `aisdlc:qa-planner`. Give it the design, the criteria, and the constraints. Give it no implementation.
 3. Read `04-qa-plan.md`. The agent writes the artifact in the task directory.
 4. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/validate-traceability.py`. It checks the matrix.
-5. Move the task: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> plan in_progress --actor <name>`.
+5. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> qa-plan completed --actor <name> --arm-next`. The flag arms the next phase.
 
 ## The artifact
 
@@ -38,4 +38,4 @@ The artifact holds the scenarios, the traceability table, and the coverage targe
 
 ## Reply
 
-The contract in `docs/phase-contract.md` holds the format of the reply. The next phase is ``.
+The contract in `docs/phase-contract.md` holds the format of the reply. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/reply.py <TASK-ID>` and paste the two lines of the output.

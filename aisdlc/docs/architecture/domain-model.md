@@ -42,10 +42,23 @@ The phase `/aisdlc:route` sets the routing before the first phase.
 
 ## Phase status
 
+| Status | Meaning |
+|---|---|
+| `pending` | The phase does not start yet. |
+| `queued` | The phase is armed. The phase waits for its trigger. |
+| `in_progress` | The phase runs now. |
+| `review_required` | The gate rejected the artifact. The task returns to the phase. |
+| `approved` | The user approved the artifact. |
+| `completed` | The gate of the phase passed. |
+| `rejected` | The user rejected the artifact. |
+| `blocked` | The phase cannot run. |
+| `skipped` | The routing leaves the phase out. |
+
 ```mermaid
 stateDiagram-v2
     [*] --> pending
-    pending --> in_progress
+    pending --> queued
+    queued --> in_progress
     in_progress --> review_required
     review_required --> approved
     review_required --> rejected

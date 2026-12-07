@@ -23,7 +23,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
 3. Launch the agent `aisdlc:arch-judge`. Give it the diff, the design, and the architecture rules.
 4. Launch the agent `aisdlc:code-reviewer`. Give it the diff and the requirement coverage.
 5. Write `07-review.md`. Cover the commands, the findings, the requirement coverage, and the gaps.
-6. Move the task: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> verify approved --approved-by <name>`.
+6. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> verify approved --approved-by <name> --arm-next`. The flag arms the next phase. The task ends when the routing has no other phase.
 
 ## Rules
 
@@ -34,4 +34,4 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
 
 ## Reply
 
-The contract in `docs/phase-contract.md` holds the format of the reply. The next phase is ``.
+The contract in `docs/phase-contract.md` holds the format of the reply. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/reply.py <TASK-ID>` and paste the two lines of the output.

@@ -31,7 +31,9 @@ Return a list of findings. Each finding holds the rule id, the evidence as `path
 End the reply with two lines:
 
     Phase: <the phase under the review> — <the status from state.json>
-    Next: /aisdlc:design <TASK-ID> when the design needs a change, else /aisdlc:verify <TASK-ID>
+    Next: /aisdlc:<the phase that follows the phase under the review> <TASK-ID>
+
+Write `Next: none` when no phase follows the phase under the review. The status comes from `state.json`.
 
 ## Completion criteria
 

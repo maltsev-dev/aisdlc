@@ -4,6 +4,10 @@
 The script reads the tool input as JSON on stdin. It exits with the code 2 when
 the phase may not start. The hook reports the blockers on stderr.
 
+The script marks the phase as running when the gate passes. The phase waits for
+its trigger with the status 'queued'. The trigger fires the phase, so the status
+becomes 'in_progress'.
+
 The script reads the task id from the arguments of the skill. It falls back to
 the task of the session when the arguments hold no task id.
 """
@@ -40,6 +44,39 @@ def resolve_task_id(args):
     return session_store.resolve_task()
 
 
+def start_phase(task_id, phase):
+    """Mark the phase as running when the phase waits for its trigger.
+
+    The function returns True when the status of the phase changed.
+    """
+    task_dir = aisdlc.TASKS_DIR / task_id
+    state = aisdlc.load_state(task_dir)
+    if state is None:
+        return False
+    status = (state.get("phases") or {}).get(phase, {}).get("status", "")
+    if status != "queued":
+        return False
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPTS / "advance-state.py"),
+            task_id,
+            phase,
+            "in_progress",
+            "--actor",
+            "user",
+            "--notes",
+            "The trigger of the phase fired.",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    return result.returncode == 0
+
+
 def main():
     try:
         data = json.load(sys.stdin)
@@ -65,6 +102,7 @@ def main():
         errors="replace",
     )
     if result.returncode == 0:
+        start_phase(task_id, phase)
         return 0
 
     print(f"phase-gate: the task '{task_id}' may not enter the phase '{phase}'", file=sys.stderr)

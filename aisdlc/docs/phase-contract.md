@@ -18,6 +18,12 @@ Record the attempt with `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <
 
 The hook `${CLAUDE_PLUGIN_ROOT}/hooks/skill-gate.py` blocks the phase when the gate fails. The phase never starts before the check.
 
+## The handover
+
+Close the phase with `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> <phase> <status> --arm-next`. The flag arms the phase that follows. The armed phase holds the status `queued`. The user starts it with the command in the line `Next`.
+
+The hook `${CLAUDE_PLUGIN_ROOT}/hooks/skill-gate.py` marks the phase as running. The status `in_progress` means that the phase runs now.
+
 ## The reply
 
 Reply to the user with three lines and nothing else:
@@ -26,7 +32,23 @@ Reply to the user with three lines and nothing else:
     Phase: <phase> — <the status from state.json>
     Next: /aisdlc:<the next phase> <TASK-ID>
 
-The skill of the phase names the next phase and its arguments.
+The skill of the phase names the next phase and its arguments. The script `reply.py` prints the last two lines. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/reply.py <TASK-ID>` and paste the two lines of the output. The agent never writes the two lines by hand.
+
+## The status of the phase
+
+| Status | Meaning |
+|---|---|
+| `pending` | The phase does not start yet. |
+| `queued` | The phase is armed. The phase waits for its trigger. |
+| `in_progress` | The phase runs now. |
+| `review_required` | The gate rejected the artifact. The task returns to the phase. |
+| `approved` | The user approved the artifact. |
+| `completed` | The gate of the phase passed. |
+| `rejected` | The user rejected the artifact. |
+| `blocked` | The phase cannot run. |
+| `skipped` | The routing leaves the phase out. |
+
+The trigger of a phase is the command that runs it. The trigger of a phase with the status `queued` is the command in the line `Next`.
 
 ## The rules of the phase
 

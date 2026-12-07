@@ -127,6 +127,8 @@ Every reply to the user holds three lines. Nothing else.
 
 The artifacts hold the full text. The contract applies to the reply only.
 
+The script `python aisdlc/scripts/reply.py TASK-001` prints the last two lines. The agent pastes the output. The status `queued` means that the phase is armed. The phase waits for its trigger.
+
 ## The plugin
 
 The framework ships as a plugin. The plugin namespaces its components, so the commands never collide with the personal skills of a user.
@@ -222,6 +224,7 @@ python tests/split-principles.py
 python tests/test-router.py
 python tests/test-phase-gate.py
 python tests/test-task-cli.py
+python tests/test-reply.py
 python tests/test-traceability.py
 python aisdlc/scripts/task.py init
 python aisdlc/scripts/route-task.py --text "<the request>" --task TASK-001 --write
@@ -229,7 +232,8 @@ python aisdlc/scripts/validate-state.py
 python aisdlc/scripts/validate-artifacts.py
 python aisdlc/scripts/validate-traceability.py
 python aisdlc/scripts/validate-phase-graph.py
-python aisdlc/scripts/advance-state.py TASK-001 research in_progress --actor name
+python aisdlc/scripts/advance-state.py TASK-001 research completed --actor name --arm-next
+python aisdlc/scripts/reply.py TASK-001
 python aisdlc/scripts/task.py list
 python aisdlc/scripts/task.py current
 python aisdlc/scripts/task.py use TASK-001

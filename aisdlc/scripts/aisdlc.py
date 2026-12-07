@@ -65,6 +65,7 @@ PHASES = [
 
 STATUSES = [
     "pending",
+    "queued",
     "in_progress",
     "review_required",
     "approved",
@@ -73,6 +74,8 @@ STATUSES = [
     "completed",
     "skipped",
 ]
+
+TERMINAL_STATUSES = ["approved", "completed", "skipped"]
 
 TASK_STATUSES = ["active", "blocked", "completed", "cancelled"]
 
@@ -300,3 +303,14 @@ def predecessors(phase, state=None):
     if phase not in order:
         return []
     return order[: order.index(phase)]
+
+
+def next_phase(phase, state=None):
+    """Return the phase that follows the phase in the routing. Return an empty string."""
+    order = active_phases(state) if state else list(PHASES)
+    if phase not in order:
+        return ""
+    index = order.index(phase)
+    if index + 1 >= len(order):
+        return ""
+    return order[index + 1]

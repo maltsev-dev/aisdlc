@@ -27,7 +27,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/architect.md` for the r
 4. Launch the agent `aisdlc:arch-judge`. Give it the draft and the architecture rules.
 5. Fix the findings that the user accepts.
 6. Show the design to the user. Ask for the approval.
-7. Move the task: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> design approved --approved-by <name>`.
+7. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> design approved --approved-by <name> --arm-next`. The flag arms the next phase.
 
 ## The artifact
 
@@ -42,4 +42,4 @@ The artifact holds the current state, the target state, the diagrams, the contra
 
 ## Reply
 
-The contract in `docs/phase-contract.md` holds the format of the reply. The next phase is ``.
+The contract in `docs/phase-contract.md` holds the format of the reply. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/reply.py <TASK-ID>` and paste the two lines of the output.

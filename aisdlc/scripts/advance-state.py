@@ -6,7 +6,7 @@ writing the state of the same task at the same time. The write replaces the
 old file in one step.
 
 Usage:
-    python aisdlc/scripts/advance-state.py <TASK-ID> <phase> <status> [--actor NAME] [--approved-by NAME] [--notes TEXT]
+    python aisdlc/scripts/advance-state.py <TASK-ID> <phase> <status> [--actor NAME] [--approved-by NAME] [--notes TEXT] [--arm-next]
 """
 
 import argparse
@@ -58,9 +58,42 @@ def update_front_matter(path, status, approved_by):
 
 def sync_artifacts(task_dir, phase, status, approved_by):
     """Write the status of the phase into the artifacts of the phase."""
-    front_status = "approved" if status in ["approved", "completed"] else "draft"
+    front_status = "approved" if status in aisdlc.TERMINAL_STATUSES else "draft"
     for file_name in aisdlc.ARTIFACTS.get(phase, []):
         update_front_matter(task_dir / file_name, front_status, approved_by)
+
+
+def journal_entry(phase, previous, status, actor, notes):
+    """Return the journal entry of a transition."""
+    return {
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "phase": phase,
+        "from": previous,
+        "to": status,
+        "actor": actor,
+        "reason": notes or "The phase moved.",
+        "evidence": [],
+    }
+
+
+def arm_next_phase(state, phase, actor):
+    """Mark the phase after the phase as queued. The phase waits for its trigger.
+
+    The function returns the name of the armed phase. It returns an empty string
+    when the phase is the last one of the routing.
+    """
+    target = aisdlc.next_phase(phase, state)
+    if not target:
+        return ""
+    phases = state.setdefault("phases", {})
+    entry = phases.setdefault(target, {"artifact": None, "inputs": [], "depends_on": []})
+    previous = entry.get("status", "pending")
+    entry["status"] = "queued"
+    state["current_phase"] = target
+    state.setdefault("journal", []).append(
+        journal_entry(target, previous, "queued", actor, "The phase waits for its trigger.")
+    )
+    return target
 
 
 def main():
@@ -71,6 +104,7 @@ def main():
     parser.add_argument("--actor", default="agent")
     parser.add_argument("--approved-by", default=None)
     parser.add_argument("--notes", default="")
+    parser.add_argument("--arm-next", action="store_true")
     args = parser.parse_args()
 
     task_dir = aisdlc.TASKS_DIR / args.task_id
@@ -113,8 +147,8 @@ def main():
 
             if current != args.phase:
                 for name in aisdlc.predecessors(args.phase, state):
-                    status = phases.get(name, {}).get("status")
-                    if status not in ["approved", "completed", "skipped"]:
+                    status = (phases.get(name) or {}).get("status")
+                    if status not in aisdlc.TERMINAL_STATUSES:
                         print(
                             f"advance-state: the phase '{name}' has the status '{status}'. The gate blocks the transition.",
                             file=sys.stderr,
@@ -138,20 +172,16 @@ def main():
             state["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
             order = aisdlc.active_phases(state)
-            if args.status == "approved" and order and order[-1] == args.phase:
+            if args.status in ["approved", "completed"] and order and order[-1] == args.phase:
                 state["status"] = "completed"
 
             state.setdefault("journal", []).append(
-                {
-                    "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    "phase": args.phase,
-                    "from": previous_status,
-                    "to": args.status,
-                    "actor": args.actor,
-                    "reason": args.notes or "The phase moved.",
-                    "evidence": [],
-                }
+                journal_entry(args.phase, previous_status, args.status, args.actor, args.notes)
             )
+
+            armed = ""
+            if args.arm_next:
+                armed = arm_next_phase(state, args.phase, args.actor)
 
             store.write_state_atomic(state_path, state)
             sync_artifacts(task_dir, args.phase, args.status, phase.get("approved_by"))
@@ -160,6 +190,8 @@ def main():
         return 1
 
     print(f"advance-state: the task '{args.task_id}' is in the phase '{args.phase}' with the status '{args.status}'")
+    if armed:
+        print(f"advance-state: the phase '{armed}' waits for its trigger")
     return 0
 
 

@@ -56,4 +56,4 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/operator.md` for the ru
 
 ## Reply
 
-The contract in `docs/phase-contract.md` holds the format of the reply. The next phase is ``.
+The contract in `docs/phase-contract.md` holds the format of the reply. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/reply.py <TASK-ID>` and paste the two lines of the output.

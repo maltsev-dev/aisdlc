@@ -184,6 +184,9 @@ Rules:
 - No process narration. No recap. No offer of more help.
 - The artifacts hold the full text. The contract applies to the reply only.
 - The agent reads `state.json` before it writes the phase line.
+- The script `aisdlc/scripts/reply.py` prints the last two lines. The agent pastes the output. The agent never writes the two lines by hand.
+
+The status `queued` means that the phase is armed. The phase waits for its trigger. The trigger of the phase is the command in the line `Next`.
 
 ## Artifact contract
 
@@ -374,6 +377,7 @@ python tests/split-principles.py                # the rules of the roles
 python tests/test-router.py                     # the task types and the sizes
 python tests/test-phase-gate.py                 # the gate and the return
 python tests/test-task-cli.py                   # the tasks, the sessions, the lock
+python tests/test-reply.py                      # the handover and the footer of the reply
 python tests/test-traceability.py               # the traceability of a task without a QA plan
 ```
 
@@ -386,7 +390,8 @@ bash aisdlc/hooks/phase-gate.sh check TASK-001 design  # may the task enter the 
 bash aisdlc/hooks/phase-gate.sh report                # the state of every task
 python aisdlc/scripts/phase-gate.py report             # the same report for the CI
 python aisdlc/scripts/route-task.py --text "<the request>" --task TASK-001 --write
-python aisdlc/scripts/advance-state.py TASK-001 design approved --actor <name> --approved-by <name>
+python aisdlc/scripts/advance-state.py TASK-001 design approved --actor <name> --approved-by <name> --arm-next
+python aisdlc/scripts/reply.py TASK-001                # the two lines of the footer
 bash aisdlc/scripts/create-worktree.sh TASK-001       # the worktree on the branch task/TASK-001
 python aisdlc/scripts/task.py list                    # the tasks and their sessions
 python aisdlc/scripts/task.py init                    # prepare the project: the tasks, the domain map, the status line
@@ -484,6 +489,7 @@ The colors of the flow:
 |---|---|---|
 | `approved`, `completed` | green | ✔ |
 | `in_progress` | cyan | spinner |
+| `queued` | yellow | ▷ |
 | `review_required` | yellow | ◐ |
 | `pending`, `blocked` | gray | ○ |
 | `skipped` | dim | ⊘ |

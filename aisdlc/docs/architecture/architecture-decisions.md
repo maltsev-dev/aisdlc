@@ -99,3 +99,13 @@
 **Decision:** Each phase runs in a fresh context. The artifact carries the state between the phases. The framework never clears the context mechanically.
 
 **Consequences:** The cost of a phase rises. The reproducibility of a phase rises with it.
+
+## ADR-0011: An armed phase waits for its trigger
+
+**Status:** accepted
+
+**Context:** The handover marked the next phase as `in_progress` before the user started it. The footer then read `Phase: design - in_progress` and `Next: /aisdlc:design`. The two lines contradicted each other.
+
+**Decision:** The status `queued` means that the phase is armed. The phase waits for its trigger. The script `advance-state.py` arms the next phase with the flag `--arm-next`. The hook `skill-gate.py` marks the phase as running when the trigger fires. The script `reply.py` prints the two lines of the footer. The agent pastes the output of the script.
+
+**Consequences:** The two lines of the footer always agree. The status `in_progress` means that the phase runs now. The script holds the truth about the next command.

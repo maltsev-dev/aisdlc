@@ -26,7 +26,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/operator.md` for the ru
 3. Do not ask about the code. Read the code instead.
 4. Write `docs/tasks/<TASK-ID>/00-enrich.md`. Use the template in the task directory.
 5. Show the summary. Ask the user to confirm it.
-6. Move the task: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> research in_progress --actor <name>`.
+6. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> enrich approved --approved-by <name> --arm-next`. The flag arms the next phase.
 
 ## The artifact
 
@@ -43,4 +43,4 @@ Each acceptance criterion gets an id `REQ-001`.
 
 ## Reply
 
-The contract in `docs/phase-contract.md` holds the format of the reply. The next phase is ``.
+The contract in `docs/phase-contract.md` holds the format of the reply. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/reply.py <TASK-ID>` and paste the two lines of the output.

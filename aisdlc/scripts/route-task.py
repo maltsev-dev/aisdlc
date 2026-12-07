@@ -124,6 +124,10 @@ def write_routing(task_dir, routing):
     if current not in routing["phases"]:
         state["current_phase"] = routing["phases"][0] if routing["phases"] else current
 
+    armed = state.get("current_phase", "")
+    if armed and (phases.get(armed) or {}).get("status") in [None, "pending"]:
+        phases[armed]["status"] = "queued"
+
     state_path.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 

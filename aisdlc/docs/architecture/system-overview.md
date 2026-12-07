@@ -57,7 +57,7 @@ A worktree is not a security sandbox. The sandbox and the permissions protect th
 
 The file `state.json` holds the current phase, the status of each phase, and the journal of the transitions. The scripts read it. The phase gate reads it.
 
-The status values are: `pending`, `in_progress`, `review_required`, `approved`, `rejected`, `blocked`, `completed`.
+The status values are: `pending`, `queued`, `in_progress`, `review_required`, `approved`, `rejected`, `blocked`, `completed`.
 
 ## The gates
 

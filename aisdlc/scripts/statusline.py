@@ -47,10 +47,10 @@ def glyphs():
     """Return the glyph set. The ASCII set serves the terminals without the symbols."""
     if os.environ.get("AISDLC_ASCII"):
         marks = {"ok": "+", "review": "!", "block": "x", "skip": "~", "wait": ".", "sep": "|",
-                 "tin": "v", "tout": "^", "tcache": "c"}
+                 "armed": ">", "tin": "v", "tout": "^", "tcache": "c"}
         return SPINNER_ASCII, marks
     marks = {"ok": "✔", "review": "◐", "block": "✖", "skip": "⊘", "wait": "○", "sep": "│",
-             "tin": "▼", "tout": "▲", "tcache": "◕"}
+             "armed": "▷", "tin": "▼", "tout": "▲", "tcache": "◕"}
     return SPINNER, marks
 
 
@@ -222,6 +222,8 @@ def render_flow(state, frame):
             items.append(f"{GREEN}{mark['ok']} {text}{RESET}")
         elif status == "in_progress":
             items.append(f"{CYAN}{frames[frame]} {text}{RESET}")
+        elif status == "queued":
+            items.append(f"{YELLOW}{mark['armed']} {text}{RESET}")
         elif status == "review_required":
             items.append(f"{YELLOW}{mark['review']} {text}{RESET}")
         elif status == "blocked":

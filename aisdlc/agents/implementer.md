@@ -36,7 +36,9 @@ Then reply with three lines and nothing else:
 
     <the result in one or two sentences>
     Phase: implement — <the status from state.json>
-    Next: /aisdlc:verify <TASK-ID>
+    Next: /aisdlc:implement <TASK-ID> <the step that follows the step under the work>
+
+Write `Next: /aisdlc:verify <TASK-ID>` when the last step of the plan passes. The status comes from `state.json`.
 
 ## Completion criteria
 

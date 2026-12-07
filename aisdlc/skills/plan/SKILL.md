@@ -27,7 +27,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/planner.md` for the rul
 4. Use vertical slices. Do not plan the whole database first.
 5. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/validate-phase-graph.py`. It checks the graph.
 6. Show the outline to the user. Ask for the approval.
-7. Move the task: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> plan approved --approved-by <name>`.
+7. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> plan approved --approved-by <name> --arm-next`. The flag arms the next phase.
 
 ## The step format
 
@@ -50,4 +50,4 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/planner.md` for the rul
 
 ## Reply
 
-The contract in `docs/phase-contract.md` holds the format of the reply. The next phase is ``.
+The contract in `docs/phase-contract.md` holds the format of the reply. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/reply.py <TASK-ID>` and paste the two lines of the output.
