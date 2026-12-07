@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the phase gate against the scenarios of the QA plan.
 
-The script holds the cases TC-01 to TC-14 of the fixture task.
+The script holds the cases TC-01 to TC-06 and TC-11 to TC-14 of the fixture task.
 It copies the project to a temporary directory.
 It builds the fixture task there.
 It changes the state of the task for every case.
