@@ -273,7 +273,20 @@ def build_header(phase, task, inputs, status, approver):
 
 def build_state(task_id):
     """Return the state of the fixture task."""
-    phases = {}
+    phases = {
+        "route": {
+            "status": "approved",
+            "artifact": None,
+            "inputs": [],
+            "depends_on": [],
+            "approved_by": APPROVER,
+            "approved_at": "2026-01-01",
+            "content_hash": None,
+            "commit": None,
+            "notes": "",
+            "attempts": 0,
+        }
+    }
     for name, artifact, status, inputs, depends in PHASE_PLAN:
         phases[name] = {
             "status": status,
@@ -289,7 +302,7 @@ def build_state(task_id):
         }
 
     journal = []
-    for name in ["enrich", "research", "design", "qa-plan", "plan"]:
+    for name in ["route", "enrich", "research", "design", "qa-plan", "plan"]:
         journal.append(
             {
                 "timestamp": "2026-01-01T00:00:00Z",

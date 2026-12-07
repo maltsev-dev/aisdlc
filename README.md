@@ -50,6 +50,8 @@ The repository holds no task. The tasks of a project live in `docs/tasks/` of th
 
 The deploy and the end-to-end QA run in the pipeline.
 
+The task waits in the phase `route` until the router writes the decision. The gate blocks every other phase while the field `routing` of the state file is absent.
+
 ## The router
 
 The phase `/aisdlc:route` decides which phases the task needs. The profiles live in `aisdlc/profiles/`.

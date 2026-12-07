@@ -169,6 +169,31 @@ def check_footer_of_running_phase():
     return errors
 
 
+def check_footer_of_new_task():
+    """Check TC-05. The footer of a new task names the phase 'route'."""
+    errors = []
+    code, out, err = run_script("task.py", ["new", "A new task of the footer"])
+    if code != 0:
+        return [f"TC-05: the script task.py failed ({err.strip()})"]
+
+    task_id = ""
+    for line in out.splitlines():
+        if line.startswith("task: ") and line.endswith(" created"):
+            task_id = line.split()[1]
+    if not task_id:
+        return [f"TC-05: the script task.py printed no task id. The output: {out.strip()}"]
+
+    code, out, err = run_script("reply.py", [task_id])
+    if code != 0:
+        return [f"TC-05: the script reply.py failed ({err.strip()})"]
+
+    lines = [line for line in out.splitlines() if line.strip()]
+    expected = ["Phase: route — queued", f"Next: /aisdlc:route {task_id}"]
+    if lines != expected:
+        errors.append(f"TC-05: the footer holds {lines}. The test expects {expected}")
+    return errors
+
+
 def main():
     fixture.build(TEMP, TASK)
 
@@ -178,6 +203,7 @@ def main():
         check_footer_of_armed_phase,
         check_trigger,
         check_footer_of_running_phase,
+        check_footer_of_new_task,
     ]:
         errors.extend(check())
 
@@ -187,10 +213,10 @@ def main():
         print(f"ERROR: {error}")
 
     if errors:
-        print(f"test-reply: FAILED ({len(errors)} errors)")
+        print("test-reply: FAILED ({len(errors)} errors)")
         return 1
 
-    print("test-reply: OK (4 cases)")
+    print("test-reply: OK (5 cases)")
     return 0
 
 

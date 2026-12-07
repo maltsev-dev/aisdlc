@@ -39,6 +39,7 @@ STEP_PATTERN = re.compile(r"^###\s+Step\s+(\S+?):", re.MULTILINE)
 LOG_ROW_PATTERN = re.compile(r"^\|\s*(S\d+)\s*\|\s*([a-zA-Z ]+?)\s*\|", re.MULTILINE)
 
 SKILL_OF_PHASE = {
+    "route": "route",
     "enrich": "enrich",
     "research": "research",
     "design": "design",
@@ -101,10 +102,12 @@ def next_command(state, task_dir):
     """Return the command that moves the task forward. Return an empty string at the end."""
     routing = state.get("routing") or {}
     task_id = Path(task_dir).name
+    current = state.get("current_phase", "")
+    if current == aisdlc.ROUTE:
+        return f"/aisdlc:route {task_id}"
     if not routing.get("phases"):
         return f"/aisdlc:route {task_id}"
     phases = routing["phases"]
-    current = state.get("current_phase", "")
     if current not in phases:
         return ""
     status = phase_status(state, current)
@@ -146,14 +149,27 @@ def create_task(title=None, task_type=None, size=None):
     if not title:
         title = task_id
 
-    phases = {}
-    previous = None
+    phases = {
+        aisdlc.ROUTE: {
+            "status": "queued",
+            "artifact": None,
+            "inputs": [],
+            "depends_on": [],
+            "approved_by": None,
+            "approved_at": None,
+            "content_hash": None,
+            "commit": None,
+            "notes": "",
+            "attempts": 0,
+        }
+    }
+    previous = aisdlc.ROUTE
     for name in aisdlc.PHASES:
         phases[name] = {
             "status": "pending",
             "artifact": artifact_of(name),
-            "inputs": [artifact_of(previous)] if previous else [],
-            "depends_on": [previous] if previous else [],
+            "inputs": [artifact_of(previous)] if previous in aisdlc.ARTIFACTS else [],
+            "depends_on": [previous],
             "approved_by": None,
             "approved_at": None,
             "content_hash": None,
@@ -168,7 +184,7 @@ def create_task(title=None, task_type=None, size=None):
         "task_id": task_id,
         "title": title,
         "status": "active",
-        "current_phase": "enrich",
+        "current_phase": aisdlc.ROUTE,
         "created_at": today,
         "updated_at": today,
         "phases": phases,
@@ -436,7 +452,7 @@ def command_new(args):
         print(f"type: {routing.get('type', '')}")
         print(f"size: {routing.get('size', '')}")
         print(f"phases: {', '.join(routing.get('phases', []))}")
-        print(f"next: /aisdlc:enrich {task_id}")
+        print(f"next: /aisdlc:route {task_id}")
     else:
         print(f"next: /aisdlc:route {task_id} {state['title']}")
     return 0

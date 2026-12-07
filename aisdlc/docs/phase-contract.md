@@ -8,6 +8,14 @@ Read this file at the start of the phase. It replaces the repeated blocks of the
 
 The command of the phase carries the task id. Without it, read the task of the session with `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py current`. Stop when no task exists.
 
+## The phase route
+
+The phase `route` runs before the other phases. It decides the phase list of the task.
+
+The task waits in the phase `route` until the router writes the decision. The field `routing` of the state file holds the decision. The gate blocks every other phase while the field `routing` is absent.
+
+The phase `route` ends with the command `advance-state.py <TASK-ID> route approved --approved-by <name> --arm-next`. The flag arms the first phase of the routing.
+
 ## The gate
 
 Check the gate before the work: `python ${CLAUDE_PLUGIN_ROOT}/scripts/phase-gate.py check <TASK-ID> <phase>`. Stop when the command fails. The blockers sit in the output of the command.

@@ -23,6 +23,7 @@ import aisdlc  # noqa: E402
 import session as session_store  # noqa: E402
 
 SKILL_PHASE = {
+    "aisdlc:route": "route",
     "aisdlc:enrich": "enrich",
     "aisdlc:research": "research",
     "aisdlc:design": "design",

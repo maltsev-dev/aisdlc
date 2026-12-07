@@ -73,15 +73,17 @@ def check_graph(task_dir):
         return errors
     order = aisdlc.active_phases(state or {})
     current = (state or {}).get("current_phase", "")
-    if current in order and "plan" in order and order.index(current) < order.index("plan"):
+    if "plan" in order and aisdlc.is_before(state or {}, current, "plan"):
         return errors
 
     plan_path = task_dir / "06-plan.md"
     if not plan_path.is_file():
-        return [
-            f"{task_dir.name}: the file 06-plan.md is missing. "
-            f"The rule: the phase 'plan' owns the files '05-outline.md' and '06-plan.md'"
-        ]
+        if aisdlc.artifact_required(state or {}, "plan"):
+            return [
+                f"{task_dir.name}: the file 06-plan.md is missing. "
+                f"The rule: the phase 'plan' owns the files '05-outline.md' and '06-plan.md'"
+            ]
+        return errors
 
     text = plan_path.read_text(encoding="utf-8")
     steps = parse_steps(text)

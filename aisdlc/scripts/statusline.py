@@ -35,8 +35,8 @@ SPINNER_ASCII = "|/-" + chr(92)
 
 WIDTH = int(os.environ.get("AISDLC_WIDTH", "0") or 0)
 
-PHASE_ORDER = ["enrich", "research", "design", "qa-plan", "plan", "implement", "verify"]
-HUMAN_GATES = ["enrich", "design", "plan"]
+PHASE_ORDER = aisdlc.FLOW
+HUMAN_GATES = ["route", "enrich", "design", "plan"]
 GLYPH_TASK = "\u2615\uFE0E"
 GLYPH_FLOW = "\u2318"
 GLYPH_SESSION = "\u2601"
@@ -108,9 +108,15 @@ def resolve_task(session):
 def phase_flow(state):
     """Return the list of the phases of the task with their status."""
     routing = state.get("routing") or {}
-    phases = routing.get("phases") or PHASE_ORDER
+    phases = routing.get("phases") or [name for name in PHASE_ORDER if name != "route"]
     states = state.get("phases", {})
-    return [(name, states.get(name, {}).get("status", "pending")) for name in phases]
+    route_status = states.get("route", {}).get("status", "")
+    if not route_status:
+        route_status = "approved" if routing.get("phases") else "queued"
+    flow = [("route", route_status)]
+    for name in phases:
+        flow.append((name, states.get(name, {}).get("status", "pending")))
+    return flow
 
 
 def phase_duration(state):

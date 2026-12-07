@@ -63,6 +63,10 @@ PHASES = [
     "verify",
 ]
 
+ROUTE = "route"
+
+FLOW = [ROUTE] + PHASES
+
 STATUSES = [
     "pending",
     "queued",
@@ -240,13 +244,19 @@ def phase_index(name):
     return -1
 
 
-def active_phases(state):
-    """Return the phases of the routing. Return the full phase list without a routing."""
-    routing = state.get("routing") or {}
+def routed_phases(state):
+    """Return the phases of the routing. Return an empty list when the router did not run."""
+    routing = (state or {}).get("routing") or {}
     phases = routing.get("phases")
     if isinstance(phases, list) and phases:
         return [phase for phase in PHASES if phase in phases]
-    return list(PHASES)
+    return []
+
+
+def active_phases(state):
+    """Return the phases of the routing. Return the full phase list without a routing."""
+    phases = routed_phases(state)
+    return phases if phases else list(PHASES)
 
 
 def allowed_transition(current, target, state=None):
@@ -255,7 +265,15 @@ def allowed_transition(current, target, state=None):
     The task moves forward to the next phase of the routing. The task moves back
     when the gate of the current phase is red. The red phase gives the work back
     to the phase that must change.
+
+    The phase 'route' runs before the routing exists. The router may run at any
+    time. The task leaves the phase 'route' for the first phase of the routing.
     """
+    if target == ROUTE:
+        return True
+    if current == ROUTE:
+        phases = routed_phases(state)
+        return bool(phases) and phases[0] == target
     if target not in PHASES:
         return False
     if current == target:
@@ -294,19 +312,39 @@ def return_phase(state, phase):
         status = (state.get("phases") or {}).get(name, {}).get("status")
         if status == "review_required":
             return name
+    route_status = (state.get("phases") or {}).get(ROUTE, {}).get("status")
+    if route_status == "review_required":
+        return ROUTE
     return ""
 
 
 def predecessors(phase, state=None):
     """Return the phases that must finish before the phase starts."""
+    if phase == ROUTE:
+        return []
     order = active_phases(state) if state else list(PHASES)
     if phase not in order:
         return []
-    return order[: order.index(phase)]
+    previous = order[: order.index(phase)]
+    if state and ROUTE in (state.get("phases") or {}):
+        if order and phase == order[0]:
+            previous = [ROUTE] + previous
+    return previous
+
+
+def first_open_phase(state):
+    """Return the first phase of the routing that has not finished. Return an empty string."""
+    for name in routed_phases(state):
+        status = ((state or {}).get("phases") or {}).get(name, {}).get("status", "")
+        if status not in TERMINAL_STATUSES:
+            return name
+    return ""
 
 
 def next_phase(phase, state=None):
     """Return the phase that follows the phase in the routing. Return an empty string."""
+    if phase == ROUTE:
+        return first_open_phase(state)
     order = active_phases(state) if state else list(PHASES)
     if phase not in order:
         return ""
@@ -314,3 +352,29 @@ def next_phase(phase, state=None):
     if index + 1 >= len(order):
         return ""
     return order[index + 1]
+
+
+def is_before(state, phase, other):
+    """Return True when the phase runs before the other phase.
+
+    The phase 'route' runs before every other phase. The phase runs before the
+    other phase only when both phases belong to the routing.
+    """
+    order = active_phases(state)
+    if phase == ROUTE:
+        return other != ROUTE
+    if other == ROUTE:
+        return False
+    if phase not in order or other not in order:
+        return False
+    return order.index(phase) < order.index(other)
+
+
+def artifact_required(state, phase):
+    """Return True when the artifact of the phase must exist.
+
+    The artifact of a phase appears while the phase runs. The file must exist
+    when the phase leaves the status 'pending'.
+    """
+    status = ((state or {}).get("phases") or {}).get(phase, {}).get("status", "")
+    return status in ["approved", "completed", "review_required", "rejected"]

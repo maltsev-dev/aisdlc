@@ -27,6 +27,7 @@
     },
     "current_phase": {
       "enum": [
+        "route",
         "enrich",
         "research",
         "design",

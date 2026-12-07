@@ -105,10 +105,10 @@ def check_task(task_dir):
         )
 
     current = state.get("current_phase")
-    if current not in aisdlc.PHASES:
+    if current not in aisdlc.PHASES and current != aisdlc.ROUTE:
         errors.append(
             f"{task_dir.name}: the current phase '{current}' is unknown. "
-            f"The rule: the current phase is one of {', '.join(aisdlc.PHASES)}"
+            f"The rule: the current phase is one of {', '.join([aisdlc.ROUTE] + aisdlc.PHASES)}"
         )
 
     phases = state.get("phases", {})
@@ -119,7 +119,16 @@ def check_task(task_dir):
         )
         return errors
 
-    for name in aisdlc.PHASES:
+    names = list(aisdlc.PHASES)
+    if aisdlc.ROUTE in phases:
+        names.append(aisdlc.ROUTE)
+    elif not state.get("routing"):
+        errors.append(
+            f"{task_dir.name}: the phase 'route' is missing in state.json. "
+            f"The rule: a task that waits for the router holds the phase 'route'"
+        )
+
+    for name in names:
         if name not in phases:
             errors.append(
                 f"{task_dir.name}: the phase '{name}' is missing in state.json. "

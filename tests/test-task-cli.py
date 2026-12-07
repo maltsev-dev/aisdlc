@@ -147,8 +147,10 @@ def check_new_task():
     CREATED = task_id
     if task_id != expected_id:
         errors.append(f"TC-03: the command created the task '{task_id}'. The test expects '{expected_id}'")
-    if state.get("current_phase") != "enrich":
-        errors.append("TC-03: the new task does not start at the phase 'enrich'")
+    if state.get("current_phase") != "route":
+        errors.append("TC-03: the new task does not start at the phase 'route'")
+    if state.get("phases", {}).get("route", {}).get("status") != "queued":
+        errors.append("TC-03: the phase 'route' of the new task is not armed")
 
     if run_validator("validate-state.py") != 0:
         errors.append("TC-03: the state validator rejects the new task")
@@ -179,8 +181,57 @@ def check_gate_with_two_tasks():
         errors.append(f"TC-04: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'")
 
     blockers = phase_gate.check_transition(CREATED, "enrich")
+    expected = "the task waits for the router"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(
+            f"TC-04: the gate returned the blockers {blockers} for the new task. "
+            f"The test expects the blocker '{expected}'"
+        )
+    return errors
+
+
+def check_router_opens_the_gate():
+    """Check TC-11. The router opens the gate of the first phase of the routing."""
+    errors = []
+    state_path = aisdlc.TASKS_DIR / CREATED / "state.json"
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "route-task.py"), "--text", "change one line of the readme",
+         "--task", CREATED, "--write"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        env=dict(os.environ),
+    )
+    if result.returncode != 0:
+        return [f"TC-11: the script route-task failed ({result.stderr.strip()})"]
+
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    if state.get("current_phase") != "route":
+        errors.append(
+            f"TC-11: the current phase is '{state.get('current_phase')}'. The test expects 'route'"
+        )
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "advance-state.py"), CREATED, "route", "approved",
+         "--actor", "test", "--approved-by", "demo-user", "--arm-next"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        env=dict(os.environ),
+    )
+    if result.returncode != 0:
+        return [f"TC-11: the script advance-state failed ({result.stderr.strip()})"]
+
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    phases = state.get("routing", {}).get("phases", [])
+    first = phases[0] if phases else ""
+    if state.get("current_phase") != first:
+        errors.append(
+            f"TC-11: the current phase is '{state.get('current_phase')}'. The test expects '{first}'"
+        )
+    if state.get("phases", {}).get(first, {}).get("status") != "queued":
+        errors.append(f"TC-11: the phase '{first}' waits for no trigger")
+
+    blockers = phase_gate.check_transition(CREATED, first)
     if blockers:
-        errors.append(f"TC-04: the gate returned the blockers {blockers} for the new task. The test expects no blocker")
+        errors.append(f"TC-11: the gate returned the blockers {blockers} for the phase '{first}'")
     return errors
 
 
@@ -325,6 +376,7 @@ def main():
         check_resolution,
         check_new_task,
         check_gate_with_two_tasks,
+        check_router_opens_the_gate,
         check_skill_gate,
         check_use,
         check_lock,
@@ -343,7 +395,7 @@ def main():
         print(f"test-task-cli: FAILED ({len(errors)} errors)")
         return 1
 
-    print("test-task-cli: OK (10 cases)")
+    print("test-task-cli: OK (11 cases)")
     return 0
 
 

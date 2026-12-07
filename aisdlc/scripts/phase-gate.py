@@ -51,6 +51,11 @@ def check_transition(task_id, target):
         return [f"the task '{task_id}' has no valid state.json"]
 
     current = state.get("current_phase")
+    if target != aisdlc.ROUTE and not aisdlc.routed_phases(state):
+        blockers.append(
+            "the task waits for the router. "
+            "The rule: the router decides the phases of the task before any phase starts"
+        )
     if not aisdlc.allowed_transition(current, target, state):
         blockers.append(f"the phase '{target}' does not follow the phase '{current}'")
 
@@ -99,8 +104,9 @@ def report():
             print(f"{task_dir.name}: the state is missing")
             continue
         print(f"{task_dir.name}: the phase is '{state.get('current_phase')}', the task is '{state.get('status')}'")
-        for name in aisdlc.PHASES:
-            phase = state.get("phases", {}).get(name, {})
+        phases = state.get("phases", {})
+        for name in [aisdlc.ROUTE] + aisdlc.PHASES:
+            phase = phases.get(name, {})
             print(f"  {name}: {phase.get('status', 'unknown')}")
 
     return 0

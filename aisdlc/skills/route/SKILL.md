@@ -25,7 +25,14 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/operator.md` for the ru
 2. Read the type, the size, the phase list, and the notes.
 3. Ask the user to confirm the type and the size. Give the recommended answer.
 4. Run the router with `--write`. The script stores the decision and marks the skipped phases.
-5. Report the phase list and the next call.
+5. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> route approved --approved-by <name> --arm-next`. The flag arms the first phase of the routing.
+6. Report the phase list and the next call.
+
+## The state
+
+The phase `route` runs before the routing exists. The task holds the status `queued` in the phase `route` until this skill starts.
+
+The gate blocks every other phase until the router writes the decision. The phase `route` has no artifact. The routing decision lives in the field `routing` of the state file.
 
 ## The task types
 

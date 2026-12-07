@@ -61,7 +61,7 @@ def check_task(task_dir, write=False):
         return errors, []
     order = aisdlc.active_phases(state or {})
     current = (state or {}).get("current_phase", "")
-    if current in order and "plan" in order and order.index(current) < order.index("plan"):
+    if "plan" in order and aisdlc.is_before(state or {}, current, "plan"):
         return errors, []
     needs_qa = not active or "qa-plan" in active
 
@@ -69,14 +69,27 @@ def check_task(task_dir, write=False):
     plan = read(task_dir, "06-plan.md")
     qa_plan = read(task_dir, "04-qa-plan.md")
 
-    if enrich is None or plan is None or (needs_qa and qa_plan is None):
-        return (
-            [
-                f"{task_dir.name}: the traceable artifacts are missing. "
-                f"The rule: the chain reads '00-enrich.md', '06-plan.md', and '04-qa-plan.md'"
-            ],
-            [],
-        )
+    missing = []
+    if enrich is None:
+        missing.append("00-enrich.md")
+    if plan is None:
+        missing.append("06-plan.md")
+    if needs_qa and qa_plan is None:
+        missing.append("04-qa-plan.md")
+
+    if missing:
+        for name, phase in [("00-enrich.md", "enrich"), ("06-plan.md", "plan"), ("04-qa-plan.md", "qa-plan")]:
+            if name in missing and not aisdlc.artifact_required(state or {}, phase):
+                missing.remove(name)
+        if missing:
+            return (
+                [
+                    f"{task_dir.name}: the traceable artifacts are missing. "
+                    f"The rule: the chain reads '00-enrich.md', '06-plan.md', and '04-qa-plan.md'"
+                ],
+                [],
+            )
+        return errors, []
 
     requirements = aisdlc.ids_in(enrich, aisdlc.REQ_PATTERN)
     plan_map = parse_plan_map(plan)

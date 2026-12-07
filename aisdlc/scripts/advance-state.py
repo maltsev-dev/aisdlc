@@ -99,7 +99,7 @@ def arm_next_phase(state, phase, actor):
 def main():
     parser = argparse.ArgumentParser(description="Move the task to the next phase.")
     parser.add_argument("task_id")
-    parser.add_argument("phase", choices=aisdlc.PHASES)
+    parser.add_argument("phase", choices=aisdlc.PHASES + [aisdlc.ROUTE])
     parser.add_argument("status", choices=aisdlc.STATUSES)
     parser.add_argument("--actor", default="agent")
     parser.add_argument("--approved-by", default=None)
@@ -128,6 +128,15 @@ def main():
             if args.status == "approved" and not args.approved_by:
                 print("advance-state: the status needs --approved-by", file=sys.stderr)
                 return 2
+
+            if args.phase == aisdlc.ROUTE and args.status in ["approved", "completed"]:
+                if not aisdlc.routed_phases(state):
+                    print(
+                        "advance-state: the phase 'route' needs the routing decision. "
+                        "Run route-task.py with the flag --write",
+                        file=sys.stderr,
+                    )
+                    return 2
 
             if args.status == "review_required":
                 count = int((phases.get(args.phase) or {}).get("attempts", 0) or 0) + 1

@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aisdlc  # noqa: E402
+import store  # noqa: E402
 
 PROFILES_DIR = Path(__file__).resolve().parents[1] / "profiles"
 
@@ -120,15 +121,27 @@ def write_routing(task_dir, routing):
             if phase.get("status") in [None, "pending", "in_progress", "blocked"]:
                 phase["status"] = "skipped"
 
-    current = state.get("current_phase")
-    if current not in routing["phases"]:
-        state["current_phase"] = routing["phases"][0] if routing["phases"] else current
+    route = phases.setdefault(
+        aisdlc.ROUTE,
+        {
+            "status": "in_progress",
+            "artifact": None,
+            "inputs": [],
+            "depends_on": [],
+            "approved_by": None,
+            "approved_at": None,
+            "content_hash": None,
+            "commit": None,
+            "notes": "",
+            "attempts": 0,
+        },
+    )
+    if route.get("status") not in ["in_progress", "review_required"]:
+        route["status"] = "in_progress"
 
-    armed = state.get("current_phase", "")
-    if armed and (phases.get(armed) or {}).get("status") in [None, "pending"]:
-        phases[armed]["status"] = "queued"
+    state["current_phase"] = aisdlc.ROUTE
 
-    state_path.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    store.write_state_atomic(state_path, state)
 
 
 def main():
