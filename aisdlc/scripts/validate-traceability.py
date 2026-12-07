@@ -80,8 +80,14 @@ def check_task(task_dir, write=False):
 
     requirements = aisdlc.ids_in(enrich, aisdlc.REQ_PATTERN)
     plan_map = parse_plan_map(plan)
-    qa_map = parse_qa_map(qa_plan)
-    scenario_ids = aisdlc.ids_in(aisdlc.section_text(qa_plan, "## Scenarios"), aisdlc.TC_PATTERN)
+    if needs_qa:
+        qa_map = parse_qa_map(qa_plan)
+        scenario_ids = aisdlc.ids_in(
+            aisdlc.section_text(qa_plan, "## Scenarios"), aisdlc.TC_PATTERN
+        )
+    else:
+        qa_map = {}
+        scenario_ids = []
 
     if not requirements:
         errors.append(

@@ -17,7 +17,7 @@ for validator in validate-state validate-artifacts validate-traceability validat
   fi
 done
 
-for check in split-principles validate-plugin test-router test-phase-gate test-task-cli; do
+for check in split-principles validate-plugin test-router test-phase-gate test-task-cli test-traceability; do
   if ! "$PY" "$checks/$check.py"; then
     status=1
   fi
