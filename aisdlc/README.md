@@ -1,0 +1,90 @@
+# AISDLC Framework
+
+The plugin holds the workflow of the AISDLC framework. It defines the phases, the artifact contract, the agent permissions, and the machine checks that decide whether the work may move on.
+
+**No agent decides on its own that the work is good enough to move on.** The transition belongs to a deterministic script, an agent reviewer, or the user.
+
+## The install
+
+In a Claude Code session:
+
+```text
+/plugin install aisdlc --marketplace maltsev-dev/aisdlc
+```
+
+In the shell:
+
+```bash
+claude plugin install aisdlc --marketplace maltsev-dev/aisdlc
+```
+
+The scope `user` gives the plugin in every project of the machine. The scope `project` gives it to everyone who works in the repository.
+
+## The parts
+
+| Part | Path | What it holds |
+|---|---|---|
+| The skills | `skills/` | The procedure of every phase. The commands hold the prefix `aisdlc:` |
+| The agents | `agents/` | The specialised executors. The names hold the prefix `aisdlc:` |
+| The hooks | `hooks/hooks.json` | The gate, the quick checks, the report of the session |
+| The scripts | `scripts/` | The state machine, the validators, the router, the tasks, the sessions, the status line |
+| The profiles | `profiles/` | The task types of the router |
+| The state schema | `schemas/state.schema.json` | The contract of the state file |
+| The policy | `docs/architecture/` | The rules of the agents and the knowledge base of the framework |
+
+## The requirements
+
+| Requirement | Note |
+|---|---|
+| Python 3.9 or later | The hooks find `python3` or `python`. The scripts use the standard library only |
+| A POSIX shell | The hooks run with `sh` on macOS and Linux and with Git Bash on Windows |
+| The folder `docs/tasks/` in the target project | The plugin creates the tasks and their artifacts |
+
+## The commands
+
+```text
+/aisdlc:task                     the tasks of the session
+/aisdlc:route TASK-001           the type and the size of the task
+/aisdlc:enrich TASK-001          the brief of the task
+/aisdlc:research TASK-001        the facts of the system
+/aisdlc:design TASK-001          the target design
+/aisdlc:qa-plan TASK-001         the test strategy
+/aisdlc:plan TASK-001            the steps of the work
+/aisdlc:implement TASK-001 S1    one step of the plan
+/aisdlc:verify TASK-001          the review of the change
+```
+
+## The status line
+
+The status line is a setting of the project. Point it at the script of the plugin:
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/statusline.sh\"",
+  "padding": 0,
+  "refreshInterval": 1
+}
+```
+
+## The policy
+
+The list of the protected paths lives in the project. The plugin holds the default list.
+
+```json
+{
+  "protected_paths": [
+    ".claude/settings.json",
+    ".github/workflows/",
+    "docs/tasks/*/state.json"
+  ]
+}
+```
+
+The user edits the file `.claude/aisdlc-policy.json` of the project. The plugin holds the default list in `hooks/protect-paths.py`.
+
+The file `.claude/aisdlc-dev-mode` opens the development mode. It unlocks the paths of the plugin for the user. The paths of the project stay locked in every mode.
+
+## The documentation
+
+The README of the repository holds the full description of the framework: `https://github.com/maltsev-dev/aisdlc`.

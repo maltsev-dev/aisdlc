@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+"""Builds the fixture task of the tests.
+
+The module writes a task directory with a state file and the artifacts of
+every phase. The fixture passes the validators of the framework. The tests
+build the fixture in a temporary directory. The repository holds no task.
+It uses the standard library only.
+"""
+
+import json
+from pathlib import Path
+
+TASK_ID = "TASK-001"
+APPROVER = "demo-user"
+
+ARTIFACTS = [
+    (
+        "00-enrich.md",
+        "enrich",
+        [],
+        "approved",
+        APPROVER,
+        """# Enrich
+
+## Goal
+
+The fixture proves that the validators accept a complete task.
+
+## Constraints
+
+The fixture holds one requirement and one criterion.
+
+## Out of scope
+
+The fixture changes no file of the framework.
+
+## Acceptance criteria
+
+- REQ-001: the validators of the framework accept the fixture task.
+
+## Assumptions
+
+The test runs in a temporary directory.
+
+## Open questions
+
+None.
+""",
+    ),
+    (
+        "01-questions.md",
+        "research",
+        ["00-enrich.md"],
+        "approved",
+        APPROVER,
+        """# Questions
+
+## Questions
+
+- Which files hold the contract of the framework?
+- Which script checks the artifacts of a task?
+""",
+    ),
+    (
+        "02-research.md",
+        "research",
+        ["00-enrich.md"],
+        "approved",
+        APPROVER,
+        """# Research
+
+## Facts
+
+- The module `aisdlc.py` holds the phase order and the artifact contract.
+- The README of the repository holds the layout of the plugin: `README.md:1`.
+- The scripts of the framework use the standard library only.
+
+## Constraints
+
+- The scripts find the root of the project at runtime.
+
+## Risks
+
+- The fixture depends on the layout of the repository.
+""",
+    ),
+    (
+        "03-design.md",
+        "design",
+        ["02-research.md"],
+        "approved",
+        APPROVER,
+        """# Design
+
+## Current state
+
+The task directory holds the artifacts of the phases.
+
+## Target state
+
+The fixture satisfies every validator of the framework.
+
+## Diagrams
+
+```text
+REQ-001 -> AC-1 -> TC-01
+```
+
+## Contracts
+
+- The state file names the status of every phase.
+
+## Decisions
+
+- The fixture lives in the code of the tests.
+
+## Open questions
+
+None.
+""",
+    ),
+    (
+        "04-qa-plan.md",
+        "qa-plan",
+        ["03-design.md"],
+        "approved",
+        APPROVER,
+        """# QA Plan
+
+## Scenarios
+
+- TC-01: the validators accept the fixture task.
+
+## Traceability
+
+| Criterion | Test scenarios | Note |
+|---|---|---|
+| AC-1 | TC-01 | The scenario covers the criterion. |
+
+## Coverage target
+
+Every criterion of the plan has one scenario.
+""",
+    ),
+    (
+        "05-outline.md",
+        "plan",
+        ["04-qa-plan.md"],
+        "approved",
+        APPROVER,
+        """# Outline
+
+## Phases
+
+- The fixture builds the task and its artifacts.
+
+## Checkpoints
+
+- The validators accept the fixture.
+
+## Dependencies
+
+- The task directory holds the files of every phase.
+""",
+    ),
+    (
+        "06-plan.md",
+        "plan",
+        ["04-qa-plan.md", "05-outline.md"],
+        "approved",
+        APPROVER,
+        """# Plan
+
+## Steps
+
+### Step S1: build the fixture
+
+- depends_on: []
+- files: [tests/fixture.py]
+- check: `python tests/validate-plugin.py`
+- covers: AC-1
+
+## Cross-step acceptance criteria
+
+| Criterion | Description | Requirements | Steps |
+|---|---|---|---|
+| AC-1 | The validators accept the fixture task. | REQ-001 | S1 |
+""",
+    ),
+    (
+        "06-implement.md",
+        "implement",
+        ["06-plan.md"],
+        "draft",
+        "null",
+        """# Implement
+
+## Steps
+
+- S1: build the fixture.
+
+## Commands and results
+
+| Step | Command | Result |
+|---|---|---|
+| S1 | `python tests/validate-plugin.py` | OK |
+""",
+    ),
+    (
+        "07-review.md",
+        "verify",
+        ["06-implement.md"],
+        "draft",
+        "null",
+        """# Review
+
+## Commands and results
+
+| Command | Result |
+|---|---|
+| `python tests/validate-plugin.py` | OK |
+
+## Findings
+
+No finding.
+
+## Requirement coverage
+
+- REQ-001: covered by AC-1 and TC-01.
+
+## Not covered
+
+The fixture covers nothing but the contract of the artifacts.
+""",
+    ),
+]
+
+PHASE_PLAN = [
+    ("enrich", "00-enrich.md", "approved", [], []),
+    ("research", "02-research.md", "approved", ["00-enrich.md"], ["enrich"]),
+    ("design", "03-design.md", "approved", ["02-research.md"], ["research"]),
+    ("qa-plan", "04-qa-plan.md", "approved", ["03-design.md"], ["design"]),
+    ("plan", "06-plan.md", "approved", ["04-qa-plan.md", "05-outline.md"], ["qa-plan"]),
+    ("implement", "06-implement.md", "in_progress", ["06-plan.md"], ["plan"]),
+    ("verify", "07-review.md", "pending", ["06-implement.md"], ["implement"]),
+]
+
+ROUTING_PHASES = [
+    "enrich",
+    "research",
+    "design",
+    "qa-plan",
+    "plan",
+    "implement",
+    "verify",
+]
+
+
+def build_header(phase, task, inputs, status, approver):
+    """Return the front matter of an artifact of the fixture."""
+    lines = [
+        "---",
+        f"phase: {phase}",
+        f"task: {task}",
+        f"inputs: [{', '.join(inputs)}]",
+        f"status: {status}",
+        f"approved_by: {approver}",
+        "---",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def build_state(task_id):
+    """Return the state of the fixture task."""
+    phases = {}
+    for name, artifact, status, inputs, depends in PHASE_PLAN:
+        phases[name] = {
+            "status": status,
+            "artifact": artifact,
+            "inputs": list(inputs),
+            "depends_on": list(depends),
+            "approved_by": APPROVER if status == "approved" else None,
+            "approved_at": "2026-01-01" if status == "approved" else None,
+            "content_hash": None,
+            "commit": None,
+            "notes": "",
+            "attempts": 0,
+        }
+
+    journal = []
+    for name in ["enrich", "research", "design", "qa-plan", "plan"]:
+        journal.append(
+            {
+                "timestamp": "2026-01-01T00:00:00Z",
+                "phase": name,
+                "from": "pending",
+                "to": "approved",
+                "actor": APPROVER,
+                "reason": "The user approved the phase.",
+                "evidence": [],
+            }
+        )
+    journal.append(
+        {
+            "timestamp": "2026-01-01T00:00:00Z",
+            "phase": "implement",
+            "from": "pending",
+            "to": "in_progress",
+            "actor": "implementer",
+            "reason": "The implementation of the step S1 starts.",
+            "evidence": [],
+        }
+    )
+
+    return {
+        "task_id": task_id,
+        "title": "The fixture of the tests",
+        "status": "active",
+        "current_phase": "implement",
+        "created_at": "2026-01-01",
+        "updated_at": "2026-01-01",
+        "phases": phases,
+        "routing": {
+            "type": "feature",
+            "label": "New feature",
+            "size": "medium",
+            "phases": list(ROUTING_PHASES),
+            "skipped_phases": [],
+            "specialization": "",
+            "phase_notes": {},
+            "scores": {},
+            "decided_at": "2026-01-01T00:00:00Z",
+        },
+        "journal": journal,
+    }
+
+
+def build(root, task_id=TASK_ID):
+    """Write the fixture task under the root. Return the path of the task directory."""
+    task_dir = Path(root) / "docs" / "tasks" / task_id
+    task_dir.mkdir(parents=True, exist_ok=True)
+
+    state = build_state(task_id)
+    (task_dir / "state.json").write_text(
+        json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+    for file_name, phase, inputs, status, approver, body in ARTIFACTS:
+        header = build_header(phase, task_id, inputs, status, approver)
+        (task_dir / file_name).write_text(header + body, encoding="utf-8")
+
+    return task_dir

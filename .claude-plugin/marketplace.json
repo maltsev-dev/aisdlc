@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "aisdlc",
-      "source": "./",
+      "source": "./aisdlc",
       "description": "Phased engineering workflow for coding agents"
     }
   ]

@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
-Framework/
+.worktrees/
+.claude/aisdlc/
+.claude/aisdlc-dev-mode
+docs/tasks/

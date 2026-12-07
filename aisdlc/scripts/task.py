@@ -1,0 +1,530 @@
+#!/usr/bin/env python3
+"""Manages the tasks and the sessions of the project.
+
+The script lists the tasks, binds a session to a task, creates a task, and
+opens a session for a task. The status line imports the flow helpers of it.
+
+Usage:
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py list [--json]
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py current [--json]
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py use <TASK-ID>
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py unuse
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py new "<the request>" [--type TYPE] [--size SIZE]
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py open <TASK-ID>
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py start <TASK-ID>
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py attach <TASK-ID>
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py sessions [--json]
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prune [--days N]
+"""
+
+import argparse
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import aisdlc  # noqa: E402
+import session as session_store  # noqa: E402
+import store  # noqa: E402
+
+PLUGIN_ROOT = Path(__file__).resolve().parents[1]
+TASK_ID_PATTERN = re.compile(r"^TASK-(\d+)$")
+STEP_PATTERN = re.compile(r"^###\s+Step\s+(\S+?):", re.MULTILINE)
+LOG_ROW_PATTERN = re.compile(r"^\|\s*(S\d+)\s*\|\s*([a-zA-Z ]+?)\s*\|", re.MULTILINE)
+
+SKILL_OF_PHASE = {
+    "enrich": "enrich",
+    "research": "research",
+    "design": "design",
+    "qa-plan": "qa-plan",
+    "plan": "plan",
+    "implement": "implement",
+    "verify": "verify",
+}
+
+
+def load_router():
+    """Return the module of the router. The router holds the classification of a task."""
+    path = Path(__file__).resolve().parent / "route-task.py"
+    spec = importlib.util.spec_from_file_location("route_task", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def plan_steps(task_dir):
+    """Return the ids of the steps of the plan in order."""
+    path = Path(task_dir) / "06-plan.md"
+    if not path.is_file():
+        return []
+    return STEP_PATTERN.findall(path.read_text(encoding="utf-8"))
+
+
+def current_step(task_dir):
+    """Return the id of the step that runs now and the count of the steps."""
+    steps = plan_steps(task_dir)
+    total = len(steps)
+    log = Path(task_dir) / "06-implement.md"
+    if not log.is_file():
+        return None, total
+    rows = LOG_ROW_PATTERN.findall(log.read_text(encoding="utf-8"))
+    for step_id, status in rows:
+        if status.strip().lower() not in ["done", "complete", "completed"]:
+            return step_id, total
+    return None, total
+
+
+def next_command(state, task_dir):
+    """Return the command of the next phase. Return an empty string at the end."""
+    routing = state.get("routing") or {}
+    if not routing.get("phases"):
+        return f"/aisdlc:route {Path(task_dir).name}"
+    phases = routing["phases"]
+    current = state.get("current_phase", "")
+    if current in phases:
+        if current == "implement":
+            step, _ = current_step(task_dir)
+            if step:
+                return f"/aisdlc:implement {Path(task_dir).name} {step}"
+        index = phases.index(current)
+        if index + 1 < len(phases):
+            target = phases[index + 1]
+            skill = SKILL_OF_PHASE.get(target)
+            if skill == "implement":
+                step, _ = current_step(task_dir)
+                if step:
+                    return f"/aisdlc:implement {Path(task_dir).name} {step}"
+                return f"/aisdlc:implement {Path(task_dir).name}"
+            if skill:
+                return f"/aisdlc:{skill} {Path(task_dir).name}"
+    return ""
+
+
+def next_task_id():
+    """Return the id of the next task. The number follows the highest id."""
+    highest = 0
+    for task_dir in aisdlc.find_tasks():
+        match = TASK_ID_PATTERN.match(task_dir.name)
+        if match:
+            highest = max(highest, int(match.group(1)))
+    return f"TASK-{highest + 1:03d}"
+
+
+def artifact_of(phase):
+    """Return the main artifact of the phase. Return an empty string when it has none."""
+    files = aisdlc.ARTIFACTS.get(phase, [])
+    return files[-1] if files else ""
+
+
+def create_task(title=None, task_type=None, size=None):
+    """Create the task directory and the state file. Return the path of the state file.
+
+    The title of a new task is the id of the task when the caller holds no title.
+    """
+    task_id = next_task_id()
+    task_dir = aisdlc.TASKS_DIR / task_id
+    task_dir.mkdir(parents=True, exist_ok=True)
+    if not title:
+        title = task_id
+
+    phases = {}
+    previous = None
+    for name in aisdlc.PHASES:
+        phases[name] = {
+            "status": "pending",
+            "artifact": artifact_of(name),
+            "inputs": [artifact_of(previous)] if previous else [],
+            "depends_on": [previous] if previous else [],
+            "approved_by": None,
+            "approved_at": None,
+            "content_hash": None,
+            "commit": None,
+            "notes": "",
+            "attempts": 0,
+        }
+        previous = name
+
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    state = {
+        "task_id": task_id,
+        "title": title,
+        "status": "active",
+        "current_phase": "enrich",
+        "created_at": today,
+        "updated_at": today,
+        "phases": phases,
+        "journal": [],
+    }
+
+    state_path = task_dir / "state.json"
+    store.write_state_atomic(state_path, state)
+
+    if task_type or size:
+        args = [sys.executable, str(Path(__file__).resolve().parent / "route-task.py")]
+        args += ["--text", title, "--task", task_id]
+        if task_type:
+            args += ["--type", task_type]
+        if size:
+            args += ["--size", size]
+        args.append("--write")
+        subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+    return state_path
+
+
+def task_rows():
+    """Return one row per task. Every row holds the state and the sessions of the task."""
+    bindings = session_store.list_bindings()
+    sessions_by_task = {}
+    for session_id, task in bindings.items():
+        sessions_by_task.setdefault(task, []).append(session_id)
+
+    rows = []
+    for task_dir in aisdlc.find_tasks():
+        state = aisdlc.load_state(task_dir)
+        if state is None:
+            rows.append({
+                "task": task_dir.name,
+                "title": "",
+                "status": "broken",
+                "phase": "",
+                "sessions": sessions_by_task.get(task_dir.name, []),
+                "next": "",
+            })
+            continue
+        routing = state.get("routing") or {}
+        rows.append({
+            "task": task_dir.name,
+            "title": state.get("title", ""),
+            "status": state.get("status", ""),
+            "type": routing.get("type", ""),
+            "size": routing.get("size", ""),
+            "phase": state.get("current_phase", ""),
+            "sessions": sessions_by_task.get(task_dir.name, []),
+            "next": next_command(state, task_dir),
+        })
+    return rows
+
+
+def print_table(rows):
+    """Print the rows of the tasks. Every row holds the id, the status, the phase, and the next command."""
+    if not rows:
+        print("task: the repository holds no task")
+        return
+    print(f"{'TASK':<12} {'STATUS':<10} {'PHASE':<12} {'SESSIONS':<10} TITLE")
+    for row in rows:
+        sessions = ",".join(sid[:8] for sid in row["sessions"]) if row["sessions"] else "-"
+        title = row["title"]
+        if row.get("next"):
+            title = f"{title}  ->  {row['next']}"
+        print(f"{row['task']:<12} {row['status']:<10} {row['phase']:<12} {sessions:<10} {title}")
+
+
+def claude_sessions():
+    """Return the sessions of Claude Code. Return an empty list when the command fails."""
+    try:
+        result = subprocess.run(
+            ["claude", "agents", "--json"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except OSError:
+        return []
+    if result.returncode != 0:
+        return []
+    try:
+        data = json.loads(result.stdout or "[]")
+    except json.JSONDecodeError:
+        return []
+    return data if isinstance(data, list) else []
+
+
+def sessions_of_project():
+    """Return the sessions of Claude Code that run in the project."""
+    root = str(session_store.ROOT).lower().replace("/", "\\").rstrip("\\")
+    result = []
+    for item in claude_sessions():
+        cwd = str(item.get("cwd") or "").lower().replace("/", "\\").rstrip("\\")
+        if cwd != root:
+            continue
+        result.append(item)
+    return result
+
+
+def find_session(task_id):
+    """Return the session that works on the task. Return None when no session works on it."""
+    sessions = sessions_of_project()
+    for item in sessions:
+        if item.get("name") == task_id:
+            return item
+    bindings = session_store.list_bindings()
+    for session_id, task in bindings.items():
+        if task != task_id:
+            continue
+        for item in sessions:
+            if item.get("sessionId") == session_id:
+                return item
+    return None
+
+
+def start_session(task_id, background=False):
+    """Start a Claude Code session for the task. Return the exit code of the command."""
+    environment = dict(os.environ)
+    environment["AISDLC_TASK"] = task_id
+    command = ["claude", "--name", task_id, "--plugin-dir", str(PLUGIN_ROOT)]
+    if background:
+        command.append("--bg")
+    try:
+        return subprocess.run(command, env=environment).returncode
+    except OSError as exc:
+        print(f"task: the command 'claude' failed ({exc})", file=sys.stderr)
+        return 2
+
+
+def attach_session(task_id):
+    """Open the session of the task in this terminal. Return the exit code of the command."""
+    item = find_session(task_id)
+    if item is None:
+        print(f"task: no session works on the task '{task_id}'", file=sys.stderr)
+        return 2
+    try:
+        return subprocess.run(["claude", "attach", str(item.get("sessionId"))]).returncode
+    except OSError as exc:
+        print(f"task: the command 'claude attach' failed ({exc})", file=sys.stderr)
+        return 2
+
+
+def bind_current_session(task_id):
+    """Bind the session of the terminal to the task. Return the id of the session."""
+    session_id = session_store.current_session_id()
+    if not session_id:
+        return ""
+    session_store.write_binding(session_id, task_id)
+    return session_id
+
+
+def command_list(args):
+    """List the tasks of the repository."""
+    rows = task_rows()
+    if args.json:
+        print(json.dumps(rows, indent=2, ensure_ascii=False))
+        return 0
+    print_table(rows)
+    return 0
+
+
+def command_current(args):
+    """Print the task of the session of the terminal."""
+    task_id = session_store.resolve_task()
+    if args.json:
+        print(json.dumps({"task": task_id, "session": session_store.current_session_id()}, ensure_ascii=False))
+        return 0
+    if not task_id:
+        print("task: the session holds no task. Run 'task.py use <TASK-ID>'")
+        return 1
+    state = aisdlc.load_state(aisdlc.TASKS_DIR / task_id) or {}
+    print(f"task: {task_id}")
+    print(f"phase: {state.get('current_phase', '')}")
+    command = next_command(state, aisdlc.TASKS_DIR / task_id)
+    if command:
+        print(f"next: {command}")
+    return 0
+
+
+def command_use(args):
+    """Bind the session of the terminal to the task."""
+    task_dir = aisdlc.TASKS_DIR / args.task_id
+    if not task_dir.is_dir():
+        print(f"task: the task '{args.task_id}' does not exist", file=sys.stderr)
+        return 2
+    session_id = bind_current_session(args.task_id)
+    if not session_id:
+        print("task: the session id is unknown. Start the session with 'task.py open'")
+        return 2
+    state = aisdlc.load_state(task_dir) or {}
+    print(f"task: the session '{session_id}' works on the task '{args.task_id}'")
+    print(f"phase: {state.get('current_phase', '')}")
+    command = next_command(state, task_dir)
+    if command:
+        print(f"next: {command}")
+    return 0
+
+
+def command_status(args):
+    """Print one line about the task of the session. Print nothing when no task exists."""
+    task_id = session_store.resolve_task()
+    if not task_id:
+        return 0
+    task_dir = aisdlc.TASKS_DIR / task_id
+    state = aisdlc.load_state(task_dir) or {}
+    command = next_command(state, task_dir)
+    parts = [task_id, state.get("current_phase", "")]
+    if command:
+        parts.append(f"next: {command}")
+    print("  |  ".join(parts))
+    return 0
+
+
+def command_unuse(args):
+    """Remove the binding of the session of the terminal."""
+    session_id = session_store.current_session_id()
+    if not session_id:
+        print("task: the session id is unknown")
+        return 2
+    if session_store.remove_binding(session_id):
+        print(f"task: the session '{session_id}' holds no task")
+        return 0
+    print(f"task: the session '{session_id}' held no task")
+    return 0
+
+
+def command_new(args):
+    """Create a task and print the command that routes it."""
+    state_path = create_task(args.title, args.type, args.size)
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    task_id = state["task_id"]
+    print(f"task: {task_id} created")
+    print(f"title: {state['title']}")
+    if args.type or args.size:
+        routing = state.get("routing") or {}
+        print(f"type: {routing.get('type', '')}")
+        print(f"size: {routing.get('size', '')}")
+        print(f"phases: {', '.join(routing.get('phases', []))}")
+        print(f"next: /aisdlc:enrich {task_id}")
+    else:
+        print(f"next: /aisdlc:route {task_id} {state['title']}")
+    return 0
+
+
+def command_open(args):
+    """Start a session for the task in this terminal."""
+    task_dir = aisdlc.TASKS_DIR / args.task_id
+    if not task_dir.is_dir():
+        print(f"task: the task '{args.task_id}' does not exist", file=sys.stderr)
+        return 2
+    return start_session(args.task_id, background=False)
+
+
+def command_start(args):
+    """Start a background session for the task."""
+    task_dir = aisdlc.TASKS_DIR / args.task_id
+    if not task_dir.is_dir():
+        print(f"task: the task '{args.task_id}' does not exist", file=sys.stderr)
+        return 2
+    return start_session(args.task_id, background=True)
+
+
+def command_attach(args):
+    """Open the session of the task in this terminal."""
+    return attach_session(args.task_id)
+
+
+def command_sessions(args):
+    """List the sessions of Claude Code that run in the project."""
+    bindings = session_store.list_bindings()
+    rows = []
+    for item in sessions_of_project():
+        session_id = str(item.get("sessionId") or "")
+        name = str(item.get("name") or "")
+        task = bindings.get(session_id, "")
+        if not task and (aisdlc.TASKS_DIR / name).is_dir():
+            task = name
+        rows.append({
+            "session": session_id,
+            "name": name,
+            "status": item.get("status") or "",
+            "kind": item.get("kind") or "",
+            "task": task,
+        })
+    if args.json:
+        print(json.dumps(rows, indent=2, ensure_ascii=False))
+        return 0
+    if not rows:
+        print("task: the project holds no session")
+        return 0
+    print(f"{'SESSION':<38} {'TASK':<12} {'STATUS':<10} NAME")
+    for row in rows:
+        print(f"{row['session']:<38} {row['task'] or '-':<12} {row['status']:<10} {row['name']}")
+    return 0
+
+
+def command_prune(args):
+    """Delete the bindings that are old."""
+    deleted = session_store.prune_bindings(args.days)
+    print(f"task: {len(deleted)} binding(s) deleted")
+    return 0
+
+
+def utf8_output():
+    """Return the stdout of the script in UTF-8. The console of Windows uses a narrow code page."""
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
+
+def main():
+    utf8_output()
+    parser = argparse.ArgumentParser(description="Manage the tasks and the sessions.")
+    subparsers = parser.add_subparsers(dest="command")
+
+    listing = subparsers.add_parser("list", help="List the tasks of the repository.")
+    listing.add_argument("--json", action="store_true")
+    listing.set_defaults(func=command_list)
+
+    current = subparsers.add_parser("current", help="Print the task of the session.")
+    current.add_argument("--json", action="store_true")
+    current.set_defaults(func=command_current)
+
+    use = subparsers.add_parser("use", help="Bind the session to a task.")
+    use.add_argument("task_id")
+    use.set_defaults(func=command_use)
+
+    status = subparsers.add_parser("status", help="Print one line about the task of the session.")
+    status.set_defaults(func=command_status)
+
+    unuse = subparsers.add_parser("unuse", help="Remove the binding of the session.")
+    unuse.set_defaults(func=command_unuse)
+
+    new = subparsers.add_parser("new", help="Create a task.")
+    new.add_argument("title", nargs="?", default=None)
+    new.add_argument("--type", default=None)
+    new.add_argument("--size", default=None)
+    new.set_defaults(func=command_new)
+
+    opener = subparsers.add_parser("open", help="Start a session for a task.")
+    opener.add_argument("task_id")
+    opener.set_defaults(func=command_open)
+
+    starter = subparsers.add_parser("start", help="Start a background session for a task.")
+    starter.add_argument("task_id")
+    starter.set_defaults(func=command_start)
+
+    attacher = subparsers.add_parser("attach", help="Open the session of a task.")
+    attacher.add_argument("task_id")
+    attacher.set_defaults(func=command_attach)
+
+    sessions = subparsers.add_parser("sessions", help="List the sessions of the project.")
+    sessions.add_argument("--json", action="store_true")
+    sessions.set_defaults(func=command_sessions)
+
+    prune = subparsers.add_parser("prune", help="Delete the old bindings.")
+    prune.add_argument("--days", type=int, default=7)
+    prune.set_defaults(func=command_prune)
+
+    args = parser.parse_args()
+    if not getattr(args, "func", None):
+        parser.print_help()
+        return 2
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

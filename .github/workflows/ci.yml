@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
 
 permissions:
@@ -19,21 +19,44 @@ jobs:
           python-version: "3.12"
 
       - name: Validate the plugin
-        run: python scripts/validate-plugin.py
+        run: python aisdlc/scripts/validate-plugin.py
+
+      - name: Validate the task state
+        run: python aisdlc/scripts/validate-state.py
+
+      - name: Validate the artifacts
+        run: python aisdlc/scripts/validate-artifacts.py
+
+      - name: Validate the traceability
+        run: python aisdlc/scripts/validate-traceability.py
+
+      - name: Validate the phase graph
+        run: python aisdlc/scripts/validate-phase-graph.py
 
       - name: Check the rules of the roles
-        run: python scripts/split-principles.py
+        run: python aisdlc/scripts/split-principles.py
 
       - name: Test the router
-        run: python scripts/test-router.py
+        run: python aisdlc/scripts/test-router.py
 
       - name: Test the phase gate
-        run: python scripts/test-phase-gate.py
+        run: python aisdlc/scripts/test-phase-gate.py
 
-      - name: Validate the manifest of the marketplace
+      - name: Test the task CLI
+        run: python aisdlc/scripts/test-task-cli.py
+
+      - name: Report the phase state
+        run: python aisdlc/scripts/phase-gate.py report
+
+      - name: Check the traceability matrix
         run: |
-          npm install -g @anthropic-ai/claude-code
-          claude plugin validate .
+          python aisdlc/scripts/validate-traceability.py --write
+          git diff --exit-code -- docs/tasks
+
+      - name: Check the rules of the roles
+        run: |
+          python aisdlc/scripts/split-principles.py --write
+          git diff --exit-code -- aisdlc/docs/architecture/principles
 
   shell:
     runs-on: ubuntu-latest
@@ -42,6 +65,6 @@ jobs:
 
       - name: Check the shell syntax
         run: |
-          for script in hooks/*.sh scripts/*.sh; do
+          for script in aisdlc/hooks/*.sh aisdlc/scripts/*.sh; do
             bash -n "$script"
           done

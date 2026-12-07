@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git worktree list:*)",
+      "Bash(python aisdlc/scripts/*)",
+      "Bash(bash aisdlc/hooks/*)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/credentials.json)",
+      "Read(**/id_rsa*)",
+      "Read(**/*.pem)"
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "bash \"$CLAUDE_PROJECT_DIR/aisdlc/scripts/statusline.sh\"",
+    "padding": 0,
+    "refreshInterval": 1
+  }
+}

@@ -1,0 +1,53 @@
+---
+name: plan
+description: Split the approved design into atomic steps. The user approves the plan.
+disable-model-invocation: true
+argument-hint: "<TASK-ID>"
+---
+
+# Plan
+
+This phase runs in the main window.
+
+## Purpose
+
+Turn the design into atomic steps. Each step ends in a commit slice that a reviewer can read.
+
+## The contract
+
+Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the gate, the red gate, and the reply format.
+
+Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/planner.md` for the rules of this phase.
+
+## Steps
+
+1. Read the approved `03-design.md` and `04-qa-plan.md`.
+2. Write `05-outline.md`. Keep it to one or two pages. The user reads this file.
+3. Write `06-plan.md`. Give one step per phase of the work.
+4. Use vertical slices. Do not plan the whole database first.
+5. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/validate-phase-graph.py`. It checks the graph.
+6. Show the outline to the user. Ask for the approval.
+7. Move the task: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> plan approved --approved-by <name>`.
+
+## The step format
+
+```text
+### Step S1: <name>
+
+- depends_on: []
+- files: []
+- check: `<the command that proves the step>`
+- covers: AC-1
+```
+
+## Rules
+
+- The plan holds no implementation code. It may hold interface signatures.
+- Every step has a check command and an acceptance criterion.
+- The graph must have no cycle.
+- Keep one step under 200 to 400 changed lines.
+- Skip the phases that the routing marks as skipped.
+
+## Reply
+
+The contract in `docs/phase-contract.md` holds the format of the reply. The next phase is ``.
