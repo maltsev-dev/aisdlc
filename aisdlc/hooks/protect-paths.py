@@ -80,14 +80,19 @@ def utf8_output():
 def resolve_project_root(argument=""):
     """Return the root of the project.
 
-    The variable of the harness wins. The argument serves the manual use.
+    The variable of the harness wins. Then the current directory and its
+    parents. The argument serves the manual use.
     """
     if argument and not argument.startswith("${") and Path(argument).is_dir():
         return argument
     value = os.environ.get("CLAUDE_PROJECT_DIR", "").strip()
     if value and Path(value).is_dir():
         return value
-    return str(Path(__file__).resolve().parents[2])
+    cwd = Path.cwd()
+    for candidate in [cwd, *cwd.parents]:
+        if (candidate / ".git").exists() or (candidate / "docs" / "tasks").is_dir():
+            return str(candidate)
+    return str(cwd)
 
 
 def resolve_plugin_root(argument=""):

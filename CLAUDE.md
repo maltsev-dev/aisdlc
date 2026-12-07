@@ -231,7 +231,7 @@ The constant `REQUIRED_SECTIONS` names the level-two headings of each artifact. 
 
 Change the contract in that file. Do not repeat it in the Markdown. The other validators import the value.
 
-The scripts find the project root at runtime. They read `CLAUDE_PROJECT_DIR` first. Then they look for `.git` or `docs/tasks`. The scripts work from any directory.
+The scripts find the project root at runtime. They read `CLAUDE_PROJECT_DIR` first. Then they look at the current directory and its parents for `.git` or `docs/tasks`. The current directory wins over the folder of the plugin, so the tasks and the artifacts stay in the project of the user. The scripts work from any directory.
 
 The rule for a transition is strict. The task moves to the next phase of the routing only. The phases with the status `skipped` leave the list. The router needs an existing `state.json`. The flag `--write` stores the decision. The flag also marks the skipped phases.
 
@@ -374,6 +374,7 @@ python tests/split-principles.py                # the rules of the roles
 python tests/test-router.py                     # the task types and the sizes
 python tests/test-phase-gate.py                 # the gate and the return
 python tests/test-task-cli.py                   # the tasks, the sessions, the lock
+python tests/test-traceability.py               # the traceability of a task without a QA plan
 ```
 
 The four validators read every task under `docs/tasks/`. They take no task argument. The script `validate-plugin.py` checks the plugin only. The test scripts run every case. They have no flag for one case. The tests build their fixture in a temporary directory. The repository holds no task.
@@ -388,6 +389,7 @@ python aisdlc/scripts/route-task.py --text "<the request>" --task TASK-001 --wri
 python aisdlc/scripts/advance-state.py TASK-001 design approved --actor <name> --approved-by <name>
 bash aisdlc/scripts/create-worktree.sh TASK-001       # the worktree on the branch task/TASK-001
 python aisdlc/scripts/task.py list                    # the tasks and their sessions
+python aisdlc/scripts/task.py init                    # prepare the project: the tasks, the domain map, the status line
 python aisdlc/scripts/task.py current                 # the task of this session
 python aisdlc/scripts/task.py status                  # one line about the task of this session
 python aisdlc/scripts/task.py use TASK-001            # bind this session to the task
@@ -418,7 +420,7 @@ The pipeline `.github/workflows/ci.yml` has two jobs.
 
 | Job | The steps |
 |---|---|
-| `validate` | the nine checks of the list above, then the report of the phase gate, then the drift check of the rules of the roles |
+| `validate` | the ten checks of the list above, then the report of the phase gate, then the drift check of the rules of the roles |
 | `shell` | the syntax check `bash -n` for every file in `aisdlc/hooks/*.sh`, `aisdlc/scripts/*.sh`, and `tests/*.sh` |
 
 The pipeline runs on every pull request and on every push to `main` or `master`. It uses Python 3.12. The scripts use the standard library only.

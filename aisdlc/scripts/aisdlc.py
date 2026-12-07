@@ -11,19 +11,47 @@ import re
 from pathlib import Path
 
 def find_project_root():
-    """Return the root of the project. The plugin lives in its own directory."""
+    """Return the root of the project of the user.
+
+    The variable of the harness wins. Then the current directory and its
+    parents. The scripts of the plugin run from the folder of the plugin, so
+    they take the project of the user from the current directory. The tasks
+    and the artifacts stay in the project of the user. The folder of the plugin
+    never holds a task.
+    """
     env = os.environ.get("CLAUDE_PROJECT_DIR", "").strip()
     if env and Path(env).is_dir():
         return Path(env)
-    here = Path(__file__).resolve()
-    for candidate in here.parents:
+    cwd = Path.cwd()
+    for candidate in [cwd, *cwd.parents]:
         if (candidate / ".git").exists() or (candidate / "docs" / "tasks").is_dir():
             return candidate
-    return here.parents[2]
+    return cwd
 
 
 ROOT = find_project_root()
 TASKS_DIR = ROOT / "docs" / "tasks"
+PLUGIN_ROOT = Path(__file__).resolve().parents[1]
+DOMAIN_MAP_TEMPLATE = PLUGIN_ROOT / "docs" / "architecture" / "domain-map-template.md"
+
+
+def ensure_project_layout():
+    """Prepare the project of the user. Return the list of the created paths.
+
+    The function creates the folder of the tasks and the domain map of the
+    project. The plugin holds the template of the map. The map of the project
+    wins over the template.
+    """
+    created = []
+    if not TASKS_DIR.is_dir():
+        TASKS_DIR.mkdir(parents=True, exist_ok=True)
+        created.append(str(TASKS_DIR))
+    target = ROOT / "docs" / "architecture" / "domain-map.md"
+    if not target.is_file() and DOMAIN_MAP_TEMPLATE.is_file():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(DOMAIN_MAP_TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
+        created.append(str(target))
+    return created
 
 PHASES = [
     "enrich",

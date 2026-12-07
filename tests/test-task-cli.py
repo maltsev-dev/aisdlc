@@ -4,7 +4,7 @@
 The script copies the project to a temporary directory.
 It builds the fixture task there.
 It never touches the tasks of the repository.
-It holds the cases TC-01 to TC-09.
+It holds the cases TC-01 to TC-10.
 It uses the standard library only.
 """
 
@@ -283,6 +283,39 @@ def check_list():
     return errors
 
 
+def check_project_root():
+    """Check TC-10. The scripts find the project of the user through the current directory."""
+    errors = []
+    project = Path(tempfile.mkdtemp(prefix="aisdlc-project-"))
+    environment = dict(os.environ)
+    environment.pop("CLAUDE_PROJECT_DIR", None)
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "task.py"), "init"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=str(project),
+        env=environment,
+    )
+    if result.returncode != 0:
+        shutil.rmtree(project, ignore_errors=True)
+        return [f"TC-10: the script init failed ({result.stderr.strip()})"]
+
+    if str(project) not in result.stdout:
+        errors.append(
+            f"TC-10: the script wrote the layout outside the project. The output: {result.stdout.strip()}"
+        )
+    if not (project / "docs" / "tasks").is_dir():
+        errors.append("TC-10: the script created no folder for the tasks in the project")
+    if not (project / "docs" / "architecture" / "domain-map.md").is_file():
+        errors.append("TC-10: the script created no domain map in the project")
+
+    shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
 def main():
     fixture.build(TEMP, FIRST_TASK)
 
@@ -297,6 +330,7 @@ def main():
         check_lock,
         check_list,
         check_front_matter,
+        check_project_root,
     ]:
         errors.extend(check())
 
@@ -309,7 +343,7 @@ def main():
         print(f"test-task-cli: FAILED ({len(errors)} errors)")
         return 1
 
-    print("test-task-cli: OK (9 cases)")
+    print("test-task-cli: OK (10 cases)")
     return 0
 
 

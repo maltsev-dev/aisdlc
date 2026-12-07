@@ -107,11 +107,13 @@ The settings key:
 ```json
 "statusLine": {
   "type": "command",
-  "command": "bash \"$CLAUDE_PROJECT_DIR/aisdlc/scripts/statusline.sh\"",
+  "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/aisdlc/statusline.sh\"",
   "padding": 0,
   "refreshInterval": 1
 }
 ```
+
+The command `python aisdlc/scripts/task.py init` writes the launcher into the project. The launcher finds the plugin on the machine at every start.
 
 The file `.claude/aisdlc/sessions/<session-id>.json` names the task of the first row. The binding belongs to the session. The variable `AISDLC_TASK` overrides it.
 
@@ -220,6 +222,8 @@ python tests/split-principles.py
 python tests/test-router.py
 python tests/test-phase-gate.py
 python tests/test-task-cli.py
+python tests/test-traceability.py
+python aisdlc/scripts/task.py init
 python aisdlc/scripts/route-task.py --text "<the request>" --task TASK-001 --write
 python aisdlc/scripts/validate-state.py
 python aisdlc/scripts/validate-artifacts.py
@@ -232,6 +236,8 @@ python aisdlc/scripts/task.py use TASK-001
 bash aisdlc/hooks/phase-gate.sh check TASK-001 research
 bash aisdlc/hooks/phase-gate.sh report
 ```
+
+The command `init` prepares the project of the user. It creates `docs/tasks/`, `docs/architecture/domain-map.md`, and the launcher of the status line.
 
 ## The source material
 

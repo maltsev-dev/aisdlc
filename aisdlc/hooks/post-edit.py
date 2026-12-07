@@ -21,7 +21,7 @@ SCRIPTS = PLUGIN_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import aisdlc  # noqa: E402
 
-DOMAIN_MAP = PLUGIN_ROOT / "docs" / "architecture" / "domain-map.md"
+PLUGIN_MAP = PLUGIN_ROOT / "docs" / "architecture" / "domain-map.md"
 
 MAP_ROW_PATTERN = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*(Core|Supporting|Generic)\s*\|", re.MULTILINE)
 
@@ -96,11 +96,18 @@ def relative_to_project(path, project_root):
 
 
 def read_map():
-    """Return the rules of the domain map. The key is the path. The value is the class."""
-    if not DOMAIN_MAP.is_file():
-        return []
-    text = DOMAIN_MAP.read_text(encoding="utf-8")
-    return [(match.group(1).strip(), match.group(2).strip()) for match in MAP_ROW_PATTERN.finditer(text)]
+    """Return the rules of the domain map. The key is the path. The value is the class.
+
+    The map of the project wins. The plugin holds the default map.
+    """
+    for path in [aisdlc.ROOT / "docs" / "architecture" / "domain-map.md", PLUGIN_MAP]:
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        rows = [(match.group(1).strip(), match.group(2).strip()) for match in MAP_ROW_PATTERN.finditer(text)]
+        if rows:
+            return rows
+    return []
 
 
 def classify(path, project_root, rules):

@@ -38,7 +38,27 @@ The scope `user` gives the plugin in every project of the machine. The scope `pr
 |---|---|
 | Python 3.9 or later | The hooks find `python3` or `python`. The scripts use the standard library only |
 | A POSIX shell | The hooks run with `sh` on macOS and Linux and with Git Bash on Windows |
-| The folder `docs/tasks/` in the target project | The plugin creates the tasks and their artifacts |
+| The folder `docs/tasks/` in the target project | The command `init` creates the folder and the domain map |
+
+## The setup
+
+Run the command once in the project. The plugin writes its layout into the project of the user.
+
+```bash
+python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" init
+```
+
+The command creates:
+
+| Path | Content |
+|---|---|
+| `docs/tasks/` | The folder of the tasks. Every task holds its state and its artifacts |
+| `docs/architecture/domain-map.md` | The class map of the paths of the project. The plugin holds a generic template |
+| `.claude/aisdlc/statusline.sh` | The launcher of the status line. It finds the plugin on the machine at every start |
+
+The command prints the block of the status line. The user adds it to `.claude/settings.json` of the project.
+
+The tasks and the artifacts stay in the project of the user. The folder of the plugin never holds a task.
 
 ## The commands
 
@@ -56,16 +76,18 @@ The scope `user` gives the plugin in every project of the machine. The scope `pr
 
 ## The status line
 
-The status line is a setting of the project. Point it at the script of the plugin:
+The status line is a setting of the project. The command `init` writes the launcher of the plugin into the project. Point the setting at the launcher:
 
 ```json
 "statusLine": {
   "type": "command",
-  "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/statusline.sh\"",
+  "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/aisdlc/statusline.sh\"",
   "padding": 0,
   "refreshInterval": 1
 }
 ```
+
+The launcher finds the plugin on the machine at every start. The path of the plugin holds the version, so the launcher looks for it. The status line reads the task of the session from the project.
 
 ## The policy
 

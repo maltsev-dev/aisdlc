@@ -5,6 +5,7 @@ The script lists the tasks, binds a session to a task, creates a task, and
 opens a session for a task. The status line imports the flow helpers of it.
 
 Usage:
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py init
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py list [--json]
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py current [--json]
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py use <TASK-ID>
@@ -126,6 +127,7 @@ def create_task(title=None, task_type=None, size=None):
 
     The title of a new task is the id of the task when the caller holds no title.
     """
+    aisdlc.ensure_project_layout()
     task_id = next_task_id()
     task_dir = aisdlc.TASKS_DIR / task_id
     task_dir.mkdir(parents=True, exist_ok=True)
@@ -385,6 +387,31 @@ def command_unuse(args):
     return 0
 
 
+def command_init(args):
+    """Prepare the project of the user. Create the folders and the domain map."""
+    created = aisdlc.ensure_project_layout()
+    print(f"task: the project root is '{aisdlc.ROOT}'")
+    for path in created:
+        print(f"task: created '{path}'")
+    if not created:
+        print("task: the project holds the layout already")
+
+    launcher = aisdlc.ROOT / ".claude" / "aisdlc" / "statusline.sh"
+    template = Path(__file__).resolve().parent / "statusline-launcher.sh"
+    if not launcher.is_file() and template.is_file():
+        launcher.parent.mkdir(parents=True, exist_ok=True)
+        launcher.write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
+        print(f"task: created '{launcher}'")
+    print("task: add the status line to the settings of the project:")
+    print('  "statusLine": {')
+    print('    "type": "command",')
+    print(f'    "command": "bash \\"{launcher}\\"",')
+    print('    "padding": 0,')
+    print('    "refreshInterval": 1')
+    print('  }')
+    return 0
+
+
 def command_new(args):
     """Create a task and print the command that routes it."""
     state_path = create_task(args.title, args.type, args.size)
@@ -474,6 +501,9 @@ def main():
     utf8_output()
     parser = argparse.ArgumentParser(description="Manage the tasks and the sessions.")
     subparsers = parser.add_subparsers(dest="command")
+
+    initializer = subparsers.add_parser("init", help="Prepare the project of the user.")
+    initializer.set_defaults(func=command_init)
 
     listing = subparsers.add_parser("list", help="List the tasks of the repository.")
     listing.add_argument("--json", action="store_true")
