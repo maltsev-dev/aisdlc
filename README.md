@@ -12,13 +12,6 @@ The plugin sits in the marketplace of this repository. In a Claude Code session:
 /plugin install aisdlc --marketplace maltsev-dev/aisdlc
 ```
 
-In the shell:
-
-```bash
-claude plugin marketplace add maltsev-dev/aisdlc
-claude plugin install aisdlc@aisdlc-marketplace
-```
-
 The scope of the install decides the reach. The scope `user` gives the plugin in every project on the machine. The scope `project` gives it to everyone who works in the repository.
 
 The target project needs `docs/tasks/` for the tasks and `docs/architecture/domain-map.md` for the class map of the target. The plugin ships a generic template of the map.
@@ -144,35 +137,6 @@ The router is violet. The red gate returns the task to the blue phase. The orang
 
 **No agent decides on its own that the work is good enough to move on.** The transition belongs to a deterministic script, an agent reviewer, or the user.
 
-## The three levels
-
-```text
-AISDLC FRAMEWORK
-│
-├── aisdlc/                  the plugin package
-│   ├── 1. ENGINEERING POLICY
-│   │   ├── docs/architecture/engineering-principles.md
-│   │   └── docs/architecture/architecture-rules.md
-│   │
-│   ├── 2. WORKFLOW ENGINE
-│   │   ├── skills/          the phase procedures
-│   │   ├── agents/          the specialised executors
-│   │   ├── scripts/         the state machine, the validators, the router
-│   │   └── profiles/        the task types of the router
-│   │
-│   └── 3. QUALITY AND CONTROL
-│       ├── hooks/           the checks on the events of the agent
-│       ├── schemas/         the contract of the state
-│       └── .claude-plugin/  the manifest
-│
-├── docs/tasks/              the state and the artifacts of a task
-├── docs/source/             the material the framework grew from
-├── tests/                   the checks of the framework
-└── .github/workflows/       the last technical instance
-```
-
-The repository holds no task. The tasks of a project live in `docs/tasks/` of that project. The tests build their fixture in a temporary directory.
-
 ## The phases
 
 | # | Phase | Mechanism | Artifact | Gate | Owner |
@@ -217,17 +181,6 @@ The router proposes. The user confirms. The script stores the decision in `state
 
 A session works on one task. The binding lives in the file `.claude/aisdlc/sessions/<session-id>.json`. Every session reads its own binding. Two sessions on two tasks show two different status lines.
 
-| Command | What it does |
-|---|---|
-| `python aisdlc/scripts/task.py list` | the tasks, their status, their phase, and their sessions |
-| `python aisdlc/scripts/task.py current` | the task of this session |
-| `python aisdlc/scripts/task.py use TASK-001` | bind this session to the task |
-| `python aisdlc/scripts/task.py new "<the request>"` | create the task |
-| `python aisdlc/scripts/task.py open TASK-001` | start a session on the task |
-| `/aisdlc:task` | the same from the chat. The skill shows the list and asks |
-
-The script `advance-state.py` takes the lock of the task. The agent `implementer` works in a worktree of the task. The sessions of the parallel work never write the same state file.
-
 ## The status line
 
 The terminal shows the flow of the phases of the active task and the state of the session.
@@ -240,23 +193,6 @@ The terminal shows the flow of the phases of the active task and the state of th
 
 The task id is a clickable link to the file `state.json` of the task. Every block stays on one row. The variable `AISDLC_WIDTH=76` wraps the long blocks.
 
-The green phases are done. The cyan phase runs. The gray phases wait. The script is `aisdlc/scripts/statusline.sh`.
-
-The settings key:
-
-```json
-"statusLine": {
-  "type": "command",
-  "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/aisdlc/statusline.sh\"",
-  "padding": 0,
-  "refreshInterval": 1
-}
-```
-
-The command `python aisdlc/scripts/task.py init` writes the launcher into the project. The launcher finds the plugin on the machine at every start.
-
-The file `.claude/aisdlc/sessions/<session-id>.json` names the task of the first row. The binding belongs to the session. The variable `AISDLC_TASK` overrides it.
-
 ## The response contract
 
 Every reply to the user holds three lines. Nothing else.
@@ -266,31 +202,6 @@ Every reply to the user holds three lines. Nothing else.
     Next: /<skill> <arguments>
 
 The artifacts hold the full text. The contract applies to the reply only.
-
-The script `python aisdlc/scripts/reply.py TASK-001` prints the last two lines. The agent pastes the output. The status `queued` means that the phase is armed. The phase waits for its trigger.
-
-## The plugin
-
-The framework ships as a plugin. The plugin namespaces its components, so the commands never collide with the personal skills of a user.
-
-```text
-repository/
-├── aisdlc/.claude-plugin/plugin.json   the manifest, the name is aisdlc
-├── aisdlc/skills/                      aisdlc:task, aisdlc:route, aisdlc:enrich, aisdlc:research, aisdlc:design, aisdlc:qa-plan, aisdlc:plan, aisdlc:implement, aisdlc:verify
-├── aisdlc/agents/                      aisdlc:researcher, aisdlc:architect, aisdlc:arch-judge, aisdlc:qa-planner, aisdlc:planner, aisdlc:implementer, aisdlc:code-reviewer
-├── aisdlc/hooks/hooks.json             the gate, the quick checks, the report
-├── aisdlc/scripts/                     the state machine, the validators, the router, the tasks, the sessions, the status line
-├── aisdlc/profiles/                    the task types of the router
-├── aisdlc/schemas/state.schema.json    the contract of the state
-├── aisdlc/docs/architecture/           the policy and the knowledge base
-└── .claude/                      the settings of the project
-```
-
-| Command | Effect |
-|---|---|
-| `claude --plugin-dir aisdlc` | Loads the framework from this folder. Use it in this repository. |
-| `claude plugin validate aisdlc` | Checks the manifest and the components. |
-| `/aisdlc:plan TASK-001` | Runs the phase of the framework. |
 
 ## The protection
 
@@ -328,46 +239,6 @@ When the gate is red, the task returns to the phase that produced the artifact. 
 | 2 | The gate of the next phase names the phase to return to and the number of the attempt. |
 | 3 | The hook `skill-gate.sh` blocks the start of the next phase and prints the same reason. |
 | 4 | After three attempts the script refuses the record. The gate says that the user must decide. |
-
-## The development mode
-
-The enforcement of the plugin is protected from the agent. The user develops the framework itself with the file `.claude/aisdlc-dev-mode`. The hook reads the file. The agent cannot create it, because the file sits in the protected paths.
-
-The skills, the agents, the hooks, the scripts, the profiles, and the schemas stay locked for the agent. The user opens the development mode to change them.
-
-## The commands
-
-```bash
-python tests/validate-plugin.py
-python tests/split-principles.py
-python tests/test-router.py
-python tests/test-phase-gate.py
-python tests/test-task-cli.py
-python tests/test-reply.py
-python tests/test-traceability.py
-python tests/test-cleanup.py
-python aisdlc/scripts/task.py init
-python aisdlc/scripts/route-task.py --text "<the request>" --task TASK-001 --write
-python aisdlc/scripts/validate-state.py
-python aisdlc/scripts/validate-artifacts.py
-python aisdlc/scripts/validate-traceability.py
-python aisdlc/scripts/validate-phase-graph.py
-python aisdlc/scripts/advance-state.py TASK-001 research completed --actor name --arm-next
-python aisdlc/scripts/reply.py TASK-001
-python aisdlc/scripts/task.py list
-python aisdlc/scripts/task.py current
-python aisdlc/scripts/task.py use TASK-001
-python aisdlc/scripts/task.py cleanup TASK-001
-bash aisdlc/hooks/phase-gate.sh check TASK-001 research
-bash aisdlc/hooks/phase-gate.sh report
-```
-
-The command `init` prepares the project of the user. It creates `docs/tasks/`, `docs/architecture/domain-map.md`, and the launcher of the status line.
-
-## The source material
-
-- `docs/source/agentic-development-notes.md` holds the process design and the evidence.
-- `docs/source/coding-standards.md` holds the engineering principles for a production coding agent.
 
 ## The known gaps
 
