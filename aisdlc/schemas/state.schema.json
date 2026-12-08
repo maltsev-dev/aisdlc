@@ -10,6 +10,10 @@
     "journal"
   ],
   "properties": {
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1
+    },
     "task_id": {
       "type": "string",
       "pattern": "^[A-Za-z0-9._-]+$"
@@ -113,6 +117,30 @@
           "attempts": {
             "type": "integer",
             "minimum": 0
+          },
+          "approval_request": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "requested_at": {
+                "type": "string"
+              },
+              "artifact_hash": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "permission_mode": {
+                "type": "string"
+              },
+              "script": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false

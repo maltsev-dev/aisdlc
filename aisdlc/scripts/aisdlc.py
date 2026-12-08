@@ -434,3 +434,45 @@ def artifact_required(state, phase):
     """
     status = ((state or {}).get("phases") or {}).get(phase, {}).get("status", "")
     return status in ["approved", "completed", "review_required", "rejected"]
+
+
+STATE_VERSION = 2
+
+
+def schema_version(state):
+    """Return the version of the shape of the state.
+
+    The function returns 1 when the state holds no version. A state of the
+    version 1 keeps the shape of the framework before the request of the
+    approval.
+    """
+    try:
+        return int((state or {}).get("schema_version", 1))
+    except (TypeError, ValueError):
+        return 1
+
+
+def artifact_must_exist(state, phase):
+    """Return True when the artifact of the phase must exist.
+
+    The function reads the routing of the task and not the status of the phase.
+    The phase belongs to the routing and the routing did not skip it. A phase
+    that runs holds a draft of its artifact, so the gate of the phase that
+    follows it needs the file.
+    """
+    routing = (state or {}).get("routing") or {}
+    phases = routing.get("phases")
+    if not isinstance(phases, list) or phase not in phases:
+        return False
+    status = ((state or {}).get("phases") or {}).get(phase, {}).get("status")
+    return status != "skipped"
+
+
+def skipped_check(phase, reason):
+    """Return the record of a check that a validator did not run.
+
+    The record holds the phase of the check and the reason of the skip. The
+    gate of a phase blocks when a validator skipped the check of a phase that
+    runs before it.
+    """
+    return {"phase": phase, "reason": reason}

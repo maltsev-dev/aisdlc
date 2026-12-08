@@ -166,6 +166,20 @@ def check_task(task_dir):
                 f"The rule: an approved phase names the person who approved it"
             )
 
+    version = aisdlc.schema_version(state)
+    if version >= aisdlc.STATE_VERSION:
+        for name, phase in phases.items():
+            if not isinstance(phase, dict):
+                continue
+            if phase.get("status") != "approved":
+                continue
+            if not phase.get("approval_request"):
+                errors.append(
+                    f"{task_dir.name}: the phase '{name}' has the status 'approved' and holds no request. "
+                    f"The rule: a phase of the version {aisdlc.STATE_VERSION} with the status 'approved' "
+                    f"holds the request of the approval"
+                )
+
     if current in aisdlc.PHASES and isinstance(phases, dict):
         current_status = phases.get(current, {}).get("status")
         if current_status in ["blocked", "skipped"]:
