@@ -44,7 +44,8 @@ import worktree as worktree_store  # noqa: E402
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 TASK_ID_PATTERN = re.compile(r"^TASK-(\d+)$")
 STEP_PATTERN = re.compile(r"^###\s+Step\s+(\S+?):", re.MULTILINE)
-LOG_ROW_PATTERN = re.compile(r"^\|\s*(S\d+)\s*\|\s*([a-zA-Z ]+?)\s*\|", re.MULTILINE)
+LOG_ROW_PATTERN = re.compile(r"^\|\s*(S\d+)\s*\|(.*)$", re.MULTILINE)
+DONE_STATUSES = ["done", "complete", "completed"]
 
 SKILL_OF_PHASE = {
     "route": "route",
@@ -75,6 +76,18 @@ def plan_steps(task_dir):
     return STEP_PATTERN.findall(path.read_text(encoding="utf-8"))
 
 
+def row_is_done(cells):
+    """Return True when the row of a step holds a status of a finished step.
+
+    The row holds the status in the second cell. The row may hold a name
+    before the status. The function reads every cell of the row.
+    """
+    for cell in cells:
+        if cell.strip().strip("`").lower() in DONE_STATUSES:
+            return True
+    return False
+
+
 def current_step(task_dir):
     """Return the id of the step that runs now and the count of the steps."""
     steps = plan_steps(task_dir)
@@ -82,9 +95,12 @@ def current_step(task_dir):
     log = Path(task_dir) / "06-implement.md"
     if not log.is_file():
         return None, total
-    rows = LOG_ROW_PATTERN.findall(log.read_text(encoding="utf-8"))
-    for step_id, status in rows:
-        if status.strip().lower() not in ["done", "complete", "completed"]:
+    text = log.read_text(encoding="utf-8")
+    section = aisdlc.section_text(text, "## Steps")
+    for match in LOG_ROW_PATTERN.finditer(section):
+        step_id = match.group(1)
+        cells = [cell for cell in match.group(2).split("|") if cell.strip()]
+        if not row_is_done(cells):
             return step_id, total
     return None, total
 
@@ -106,15 +122,23 @@ def phase_command(phase, task_id, task_dir):
     return f"/aisdlc:{skill} {task_id}"
 
 
+def route_command(task_id, state):
+    """Return the command that starts the phase route. The command carries the request text."""
+    title = (state.get("title") or "").strip()
+    if title and title != task_id:
+        return f"/aisdlc:route {task_id} {title}"
+    return f"/aisdlc:route {task_id}"
+
+
 def next_command(state, task_dir):
     """Return the command that moves the task forward. Return an empty string at the end."""
     routing = state.get("routing") or {}
     task_id = Path(task_dir).name
     current = state.get("current_phase", "")
     if current == aisdlc.ROUTE:
-        return f"/aisdlc:route {task_id}"
+        return route_command(task_id, state)
     if not routing.get("phases"):
-        return f"/aisdlc:route {task_id}"
+        return route_command(task_id, state)
     phases = routing["phases"]
     if current not in phases:
         return ""
@@ -427,7 +451,7 @@ def command_unuse(args):
 
 
 def command_init(args):
-    """Prepare the project of the user. Create the folders and the domain map."""
+    """Prepare the project of the user. Create the folders of the tasks."""
     created = aisdlc.ensure_project_layout()
     print(f"task: the project root is '{aisdlc.ROOT}'")
     for path in created:
@@ -496,9 +520,9 @@ def command_new(args):
         print(f"type: {routing.get('type', '')}")
         print(f"size: {routing.get('size', '')}")
         print(f"phases: {', '.join(routing.get('phases', []))}")
-        print(f"next: /aisdlc:route {task_id}")
+        print(f"next: {route_command(task_id, state)}")
     else:
-        print(f"next: /aisdlc:route {task_id} {state['title']}")
+        print(f"next: {route_command(task_id, state)}")
     return 0
 
 

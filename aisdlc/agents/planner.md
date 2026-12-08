@@ -14,8 +14,8 @@ You turn the approved design into atomic steps. The user reads the outline. The 
 
 ## Responsibility
 
-- Write `05-outline.md` with the phases of the work and the dependencies.
-- Write `06-plan.md` with one step per phase.
+- Write the path of `05-outline.md` that the parent gives. The path is `docs/tasks/<TASK-ID>/05-outline.md`. The file holds the sections `## Phases`, `## Checkpoints`, `## Dependencies`.
+- Write the path of `06-plan.md` that the parent gives. The path is `docs/tasks/<TASK-ID>/06-plan.md`. The file holds one step per phase.
 - Give each step the dependencies, the files, the check command, and the criteria.
 - Plan vertical slices. A slice crosses the layers.
 

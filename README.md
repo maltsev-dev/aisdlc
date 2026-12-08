@@ -70,7 +70,7 @@ The color of a link names the owner of the check: orange is the user (HITL), blu
 
 The plugin sits in the marketplace of this repository. The command of the quick start installs it. The scope of the install decides the reach. The scope `user` gives the plugin in every project on the machine. The scope `project` gives it to everyone who works in the repository.
 
-The phase `/aisdlc:route` prepares the target project. The user runs no setup command before it. The phase runs `python aisdlc/scripts/task.py prepare-project`. The command creates `docs/tasks/` and `docs/architecture/domain-map.md` when they miss. It never overwrites a file of the target project. The user confirms the class of each path of the map. The plugin ships a generic template of the map.
+The phase `/aisdlc:route` prepares the target project. The user runs no setup command before it. The phase runs `python aisdlc/scripts/task.py prepare-project`. The command creates `docs/tasks/` when it misses. It never overwrites a file of the target project.
 
 The command `init` stays optional. It prepares the project and writes the launcher of the status line. The status line is a project setting. Copy the block of the section "The status line" into the settings of the target repository and point it at the `scripts/statusline.sh` of the plugin.
 

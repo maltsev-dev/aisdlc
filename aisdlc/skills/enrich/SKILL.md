@@ -21,18 +21,18 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/operator.md` for the ru
 
 ## Steps
 
-1. Read the raw request and the task context.
+1. Read the raw request and the task context. The request is the title of the task. The contract holds the rule of the skipped phases.
 2. Ask one question at a time. Give the recommended answer with every question.
 3. Do not ask about the code. Read the code instead.
-4. Write `docs/tasks/<TASK-ID>/00-enrich.md`. Use the template in the task directory.
+4. Write `docs/tasks/<TASK-ID>/00-enrich.md`. The file starts with the front-matter. The contract holds the header.
 5. Show the summary. Ask the user to confirm it.
 6. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> enrich approved --approved-by <name> --arm-next`. The flag arms the next phase.
 
 ## The artifact
 
-The artifact holds these sections: the goal, the constraints, the out of scope, the acceptance criteria, the assumptions, and the open questions.
+The artifact holds these sections: `## Goal`, `## Constraints`, `## Out of scope`, `## Acceptance criteria`, `## Assumptions`, `## Open questions`.
 
-Each acceptance criterion gets an id `REQ-001`.
+Each acceptance criterion gets an id `REQ-001`. The id sits at the start of the line of the criterion. The validator reads the ids of the section `## Acceptance criteria`.
 
 ## Rules
 

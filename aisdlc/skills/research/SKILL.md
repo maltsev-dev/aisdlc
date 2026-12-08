@@ -19,12 +19,18 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
 
 ## Steps
 
-1. Read `00-enrich.md`. Extract the questions about the current system.
-2. Write `01-questions.md`. Keep only the questions about the current code.
-3. Launch the agent `aisdlc:researcher`. Give it the questions, the domain, and the constraints. Give it no target architecture.
+1. Read `00-enrich.md` when the phase `enrich` ran. Extract the questions about the current system. The contract holds the rule of the skipped phases.
+2. Write `docs/tasks/<TASK-ID>/01-questions.md`. Keep only the questions about the current code.
+3. Launch the agent `aisdlc:researcher`. Give it the questions, the domain, and the constraints. Give it the path `docs/tasks/<TASK-ID>/02-research.md`. Give it no target architecture.
 4. Read `02-research.md`. Check that every fact carries a `path:line` link.
 5. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/validate-artifacts.py`. It checks the links.
 6. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> research completed --actor <name> --arm-next`. The flag arms the next phase.
+
+## The artifact
+
+The artifact `01-questions.md` holds the section `## Questions`.
+
+The artifact `02-research.md` holds these sections: `## Facts`, `## Constraints`, `## Risks`.
 
 ## Rules
 

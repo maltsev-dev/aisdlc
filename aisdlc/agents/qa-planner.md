@@ -27,7 +27,9 @@ You decide how to prove the correctness of the system. You do not see the implem
 
 ## Result format
 
-Write `04-qa-plan.md` with the sections: the scenarios, the traceability, and the coverage target. Each scenario gets the id `TC-01`.
+The parent gives the path of the file. Write that path. The path is `docs/tasks/<TASK-ID>/04-qa-plan.md`.
+
+Write the sections `## Scenarios`, `## Traceability`, `## Coverage target`. Each scenario gets the id `TC-01`.
 
 Give every criterion of the brief its own id `AC-1`. The criterion `AC-1` covers the requirement `REQ-001`, and the criterion `AC-2` covers the requirement `REQ-002`. The plan of the phase `plan` reuses the same ids.
 

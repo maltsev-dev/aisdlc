@@ -27,7 +27,9 @@ You collect the facts about the current system. You run in a clean context. You 
 
 ## Result format
 
-Write `02-research.md` with the sections: the facts, the constraints, the risks. Each fact carries a `path:line` link.
+The parent gives the path of the file. Write that path. The path is `docs/tasks/<TASK-ID>/02-research.md`.
+
+Write the sections `## Facts`, `## Constraints`, `## Risks`. Each fact carries a `path:line` link.
 
 Then reply with three lines and nothing else:
 

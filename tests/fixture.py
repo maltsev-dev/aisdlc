@@ -18,16 +18,6 @@ import aisdlc  # noqa: E402
 TASK_ID = "TASK-001"
 APPROVER = "demo-user"
 
-DOMAIN_MAP = """# Domain Map
-
-This file classifies the paths of the project of the test.
-
-| Path | Class | Why |
-|---|---|---|
-| `src/` | Core | The code of the product lives here. |
-| `docs/architecture/` | Supporting | The knowledge base feeds the judge. |
-"""
-
 ARTIFACTS = [
     (
         "00-enrich.md",
@@ -414,20 +404,11 @@ def raise_to_version_two(task_dir, skip=None):
     return state
 
 
-def write_domain_map(root, text=None):
-    """Write the map of the paths into the project. Return the path of the file."""
-    path = Path(root) / aisdlc.DOMAIN_MAP_PATH
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(DOMAIN_MAP if text is None else text, encoding="utf-8")
-    return path
-
-
 def build(root, task_id=TASK_ID):
     """Write the fixture task under the root. Return the path of the task directory."""
     task_dir = Path(root) / "docs" / "tasks" / task_id
     task_dir.mkdir(parents=True, exist_ok=True)
 
-    write_domain_map(root)
     (Path(root) / "README.md").write_text(
         "# Fixture\n\nThe fixture of the tests.\n", encoding="utf-8"
     )

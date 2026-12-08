@@ -41,7 +41,11 @@ A conflict that changes the meaning of the requirement ends the step. The agent 
 
 ## Result format
 
-Return the changed paths, the commit message, and the results of the commands. Write the same result into `06-implement.md`.
+Return the changed paths, the commit message, the results of the commands, and the name of the branch of the worktree. Write the same result into `06-implement.md`. The path of the file is `docs/tasks/<TASK-ID>/06-implement.md`. The parent gives the path.
+
+The file holds the sections `## Steps` and `## Commands and results`.
+
+Write the branch in the section `## Steps`. The cell holds the name of the branch. The parent reads that cell to move the branch of the task.
 
 Then reply with three lines and nothing else:
 

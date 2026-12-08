@@ -18,15 +18,15 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
 
 ## Steps
 
-1. Read `00-enrich.md` and the approved `03-design.md`. Read no code.
-2. Launch the agent `aisdlc:qa-planner`. Give it the design, the criteria, and the constraints. Give it no implementation.
+1. Read `00-enrich.md`. Read the approved `03-design.md` when the phase `design` ran. Read no code. The contract holds the rule of the skipped phases.
+2. Launch the agent `aisdlc:qa-planner`. Give it the design, the criteria, and the constraints. Give it the path `docs/tasks/<TASK-ID>/04-qa-plan.md`. Give it no implementation.
 3. Read `04-qa-plan.md`. The agent writes the artifact in the task directory.
 4. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/validate-traceability.py`. It checks the matrix.
 5. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> qa-plan completed --actor <name> --arm-next`. The flag arms the next phase.
 
 ## The artifact
 
-The artifact holds the scenarios, the traceability table, and the coverage target.
+The artifact holds these sections: `## Scenarios`, `## Traceability`, `## Coverage target`.
 
 Every criterion of the table gets an id `AC-1`. The criterion `AC-1` covers the
 requirement `REQ-001` of the brief. The criterion `AC-2` covers the requirement `REQ-002`.

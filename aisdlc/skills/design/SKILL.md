@@ -21,18 +21,18 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/architect.md` for the r
 
 ## Steps
 
-1. Read `00-enrich.md` and `02-research.md`.
-2. Write the draft of `03-design.md`. Keep it near 200 lines plus the diagrams.
+1. Read `00-enrich.md` when the phase `enrich` ran. Read `02-research.md` when the phase `research` ran. The contract holds the rule of the skipped phases.
+2. Write the draft of `docs/tasks/<TASK-ID>/03-design.md`. Keep it near 200 lines plus the diagrams.
 3. Draw the diagrams as code. Use Mermaid or Structurizr DSL.
 4. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/validate-artifacts.py`. It checks the header and the sections of the draft. Fix every error that names `03-design.md`.
-5. Launch the agent `aisdlc:arch-judge`. Give it the draft and the architecture rules.
+5. Launch the agent `aisdlc:arch-judge`. Give it the draft and the architecture rules. Give it the path `docs/tasks/<TASK-ID>/03-design.md`.
 6. Fix the findings that the user accepts.
 7. Show the design to the user. Ask for the approval.
 8. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> design approved --approved-by <name> --notes "the arch judge found <count> blocking finding(s)" --arm-next`. The flag arms the next phase.
 
 ## The artifact
 
-The artifact holds the current state, the target state, the diagrams, the contracts, the decisions, and the open questions.
+The artifact holds these sections: `## Current state`, `## Target state`, `## Diagrams`, `## Contracts`, `## Decisions`, `## Open questions`.
 
 ## Rules
 

@@ -104,14 +104,23 @@ def compute_phases(profile, size):
     return phases, skipped_list
 
 
-def write_routing(task_dir, routing):
-    """Store the routing decision in the state file and mark the skipped phases."""
+def write_routing(task_dir, routing, request=""):
+    """Store the routing decision in the state file and mark the skipped phases.
+
+    The function stores the request text as the title of the task when the
+    title holds no request. The title is the request of the task.
+    """
     state_path = task_dir / "state.json"
     state = json.loads(state_path.read_text(encoding="utf-8"))
     state["routing"] = routing
     if aisdlc.schema_version(state) < aisdlc.STATE_VERSION:
         state["schema_version"] = aisdlc.STATE_VERSION
     state["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    task_id = state.get("task_id", "")
+    title = (state.get("title") or "").strip()
+    if request and title == task_id:
+        state["title"] = request
 
     phases = state.setdefault("phases", {})
     for name in aisdlc.PHASES:
@@ -161,13 +170,25 @@ def main():
         return 2
 
     text = args.text
+    title = ""
     if args.task:
         state = aisdlc.load_state(aisdlc.TASKS_DIR / args.task)
         if state is None:
             print(f"route-task: the task '{args.task}' has no valid state.json", file=sys.stderr)
             return 2
         title = state.get("title", "")
+        if title == args.task:
+            title = ""
         text = f"{title} {text}".strip()
+
+    if not text:
+        print(
+            "route-task: the request text is empty. "
+            "The router needs the request of the user. "
+            "Give the text with the flag --text.",
+            file=sys.stderr,
+        )
+        return 2
 
     task_type, scores = classify_type(text, profiles)
     if args.type:
@@ -193,7 +214,7 @@ def main():
         if not args.task:
             print("route-task: the flag --write needs the flag --task", file=sys.stderr)
             return 2
-        write_routing(aisdlc.TASKS_DIR / args.task, routing)
+        write_routing(aisdlc.TASKS_DIR / args.task, routing, args.text.strip())
 
     print(f"type: {task_type} ({profile['label']})")
     print(f"size: {size}")

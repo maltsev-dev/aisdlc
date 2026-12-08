@@ -132,7 +132,7 @@
 
 ## ADR-0014: The phase route prepares the project and the map of the paths
 
-**Status:** accepted
+**Status:** superseded by ADR-0019
 
 **Context:** The rule ADR-0004 says that the scripts write only inside the task directories. The command `init` writes the map of the paths of the project outside the task directories. The command `new` calls the same function of the layout, so it writes the map too. The rule names no amendment for the map. The user of the plugin must run a setup command before the first phase. The map of a new project describes no project, because it holds a generic template.
 
@@ -193,3 +193,17 @@ The module `runner.py` holds the rule of the suites of the tests. The number of 
 The rule does not hold against a hostile agent. The agent works as the user and reads every file of the user, so a key and a signature give nothing. A hostile agent that writes the state file and forges the record of the confirmation leaves a trace in the journal, and the check of the pipeline fails. The framework gives the detection after the fact and not the prevention. The record ADR-0016 keeps its meaning: the framework proves that the user was asked and not that the user said yes.
 
 The harness 2.1.339 opens the dialog of the permission in the mode `default` and in the mode `acceptEdits`. The mode `bypassPermissions` skips the dialog, and the hook denies the command because no user can answer it. The phase of such a task waits for the user, who runs the command in a terminal. The run of the task TASK-003 holds the record of the observation.
+
+## ADR-0019: The framework holds no map of the paths of the project
+
+**Status:** accepted
+
+**Context:** The record ADR-0014 created the file `docs/architecture/domain-map.md` of the target project. The file holds the class of each path of the project: Core, Supporting, or Generic. The class tells the user how often the user reviews a pull request. The record ADR-0014 blocked every phase except `route` while the file missed or held the marker of the template.
+
+The user read the file and saw no use. The map of a new project holds the template of the plugin, and the rows of the template name the paths of another project. The hook of the quick checks applied the rows of the template to the paths of the project of the user, because the hook read the rows of the file without a check of the marker. No agent of the plugin reads the file. The class of a path never reached an agent and never reached a gate. The file took a place in the worktree of every task and a question of the user in the first phase of every project.
+
+**Decision:** The framework holds no map of the paths of the project. The command `task.py prepare-project` creates the folder `docs/tasks/` only. The module `aisdlc` holds no constant of the map and no function that reads it. The gate of a phase holds no blocker of the map. The hook of the quick checks prints no class of a path. The phase `route` asks the user for the text of the request and for the type and the size. The plugin holds no template of the map. The repository of the framework holds no map of its paths.
+
+The record ADR-0014 keeps its wording. The amendment of the rule ADR-0004 removes the map from the list of the places that a script writes. The file `docs/architecture/domain-map.md` of a project that used the plugin holds no meaning. The user may delete it.
+
+**Consequences:** The first phase of a project asks one question fewer. The gate of a phase blocks only the moves that the state forbids. The file `docs/architecture/domain-map.md` never enters a worktree. The review of a pull request holds no level from the class of a path. The user reviews every pull request of the paths that the exceptions of the rules name.

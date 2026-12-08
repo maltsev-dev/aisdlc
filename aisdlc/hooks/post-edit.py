@@ -4,14 +4,11 @@
 The script reads the tool input as JSON on stdin. The path of the file sits
 in .tool_input.file_path. It uses the standard library only.
 
-The script prints the rule of the changed path. The rule comes from the map
-of the paths of the project. The map of the plugin stays the fallback. The
-agent reads it at the moment of the edit.
+The script prints the rule of the changed path. The rule tells the agent who
+writes the path. The agent reads it at the moment of the edit.
 """
 
 import json
-import os
-import re
 import shutil
 import subprocess
 import sys
@@ -21,16 +18,6 @@ PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = PLUGIN_ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import aisdlc  # noqa: E402
-
-PLUGIN_MAP = PLUGIN_ROOT / "docs" / "architecture" / "domain-map.md"
-
-MAP_ROW_PATTERN = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*(Core|Supporting|Generic)\s*\|", re.MULTILINE)
-
-REVIEW_RULES = {
-    "Core": "the user reviews every PR",
-    "Supporting": "the user reviews about half of the PRs",
-    "Generic": "the user reviews about 15% of the PRs",
-}
 
 
 def check_python(path):
@@ -87,51 +74,8 @@ def check_diff():
     return "post-edit: the diff has whitespace errors"
 
 
-def relative_to_project(path, project_root):
-    """Return the path relative to the root of the project. The separator is a slash."""
-    try:
-        relative = os.path.relpath(path, project_root)
-    except ValueError:
-        return path.replace("\\", "/")
-    return relative.replace("\\", "/")
-
-
-def read_map():
-    """Return the rules of the domain map. The key is the path. The value is the class.
-
-    The map of the project wins. The plugin holds the default map. The pattern
-    of a row ignores the marker of the template.
-    """
-    for path in [aisdlc.ROOT / aisdlc.DOMAIN_MAP_PATH, PLUGIN_MAP]:
-        if not path.is_file():
-            continue
-        text = path.read_text(encoding="utf-8")
-        rows = [(match.group(1).strip(), match.group(2).strip()) for match in MAP_ROW_PATTERN.finditer(text)]
-        if rows:
-            return rows
-    return []
-
-
-def classify(path, project_root, rules):
-    """Return the class of the path. Return an empty string when the map holds no rule."""
-    relative = relative_to_project(path, project_root)
-    parts = relative.split("/")
-    candidates = [relative]
-    if len(parts) > 2:
-        candidates.append("/".join(parts[1:]))
-    best = ""
-    best_class = ""
-    for rule_path, class_name in rules:
-        for candidate in candidates:
-            if candidate.startswith(rule_path) and len(rule_path) > len(best):
-                best = rule_path
-                best_class = class_name
-    return best_class
-
-
-def rule_of_the_path(path, project_root, rules):
+def rule_of_the_path(path):
     """Return the rule that the changed path triggers. Return an empty string when no rule applies."""
-    relative = relative_to_project(path, project_root)
     normalized = str(path).replace("\\", "/").lower()
     plugin_root = str(PLUGIN_ROOT).replace("\\", "/").lower()
     if plugin_root in normalized:
@@ -144,13 +88,7 @@ def rule_of_the_path(path, project_root, rules):
             f"post-edit: the path '{path}' is an artifact of a task. "
             f"The phase that owns the artifact writes it"
         )
-    class_name = classify(path, project_root, rules)
-    if not class_name:
-        return ""
-    return (
-        f"post-edit: the path '{path}' is {class_name}. "
-        f"The rule: {REVIEW_RULES.get(class_name, 'the user reviews the change')}"
-    )
+    return ""
 
 
 def utf8_output():
@@ -179,7 +117,7 @@ def main():
     if check:
         messages.append(check(path))
     messages.append(check_diff())
-    messages.append(rule_of_the_path(path, aisdlc.ROOT, read_map()))
+    messages.append(rule_of_the_path(path))
 
     for message in messages:
         if message:

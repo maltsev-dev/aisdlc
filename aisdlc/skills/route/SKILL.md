@@ -22,15 +22,16 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/operator.md` for the ru
 ## Steps
 
 1. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prepare-project`. Report the result of the command. Report a failure of the command. The skill tells the user that the project is prepared only when the command succeeds.
-2. Read `docs/architecture/domain-map.md`. When any line of the file holds the marker `<!-- aisdlc:domain-map-template -->`, the agent proposes a class for each path of the project. The agent asks the user to confirm the classes. The agent writes the map and removes the marker. When the file holds no marker, the agent reports that the map describes the project. The agent asks no question about the classes.
-3. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/route-task.py --text "<the request>" --task <TASK-ID>`.
+2. Take the request text from the task. Read it from the field `title` of `docs/tasks/<TASK-ID>/state.json`. The title holds the request. The command of the phase carries the same text.
+   - The title holds a real request → use it.
+   - The title equals the id of the task, for example `TASK-001` → the task holds no request. Ask the user for the request text with the tool `AskUserQuestion`. Give the recommended answer.
+   - Never run the router with an empty request. The router classifies the empty text as the type `feature` and the size `medium`. The answer is wrong.
+3. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/route-task.py --text "<the request>" --task <TASK-ID>`. The script prints the type, the size, the phase list, and the notes. The script reads the request from the text and from the title of the task.
 4. Read the type, the size, the phase list, and the notes.
 5. Ask the user to confirm the type and the size. Give the recommended answer.
-6. Run the router with `--write`. The script stores the decision and marks the skipped phases.
+6. Run the router with `--write` and the same `--text`. The script stores the decision and marks the skipped phases. The script stores the request text as the title of the task when the title holds no request. The agent never writes the state file.
 7. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> route approved --approved-by <name> --arm-next`. The flag arms the first phase of the routing.
 8. Report the phase list and the next call.
-
-The question about the map and the question about the routing go in one message when the map holds the marker.
 
 ## The state
 

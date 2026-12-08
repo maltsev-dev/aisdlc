@@ -38,7 +38,7 @@ The scope `user` gives the plugin in every project of the machine. The scope `pr
 |---|---|
 | Python 3.9 or later | The hooks find `python3` or `python`. The scripts use the standard library only |
 | A POSIX shell | The hooks run with `sh` on macOS and Linux and with Git Bash on Windows |
-| The folder `docs/tasks/` in the target project | The phase `route` creates the folder and the map of the paths |
+| The folder `docs/tasks/` in the target project | The phase `route` creates the folder |
 
 ## The setup
 
@@ -55,13 +55,8 @@ The command creates:
 | Path | Content |
 |---|---|
 | `docs/tasks/` | The folder of the tasks. Every task holds its state and its artifacts |
-| `docs/architecture/domain-map.md` | The class map of the paths of the project. The plugin holds a generic template |
 
 The command creates a path only when the path misses. It never overwrites a file of the project.
-
-The phase reads the map of the paths. The user confirms the class of each path. The agent writes the map of the project and removes the marker of the template.
-
-The user commits the file `docs/architecture/domain-map.md`. A worktree holds the file only when the git tracks it.
 
 The command `init` stays optional. It prepares the project and writes the launcher of the status line.
 

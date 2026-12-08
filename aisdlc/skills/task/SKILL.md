@@ -32,26 +32,28 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
 2. If the command fails, read the tasks of the project under `docs/tasks/`. The script needs Python.
 3. Read the list. Every task holds an id, a title, a status, a phase, and the sessions that work on it.
 4. Print the table of the tasks in the chat. The table holds the id, the title, the status, and the phase.
+   - The list is empty → print the table with no row. Report that the project holds no task. Go to the step 6.
 5. Read the argument of the command. The argument decides the path:
    - `new_task` or `new_task <title>` → go to the step 7.
    - a task id → bind that task with `task.py use <TASK-ID>`. Go to the step 9. Never create a task on this path.
    - nothing → go to the step 6.
 6. Show the picker:
-   - Call the tool `AskUserQuestion`.
+   - The project holds no task → skip the picker. Ask the user for the request text with the tool `AskUserQuestion`. Give the recommended answer. Then create the task with that text as its title. Go to the step 7.
+   - The project holds tasks → call the tool `AskUserQuestion`.
    - The header is `Task`.
    - The question is `Which task does this session work on?`
    - One option per task. The label is the task id. The description holds the title and the phase.
-   - The last option is `Create a new task`. Its description says that the title of the new task is the next task id.
+   - The last option is `Create a new task`. Its description says that the user gives the request of the new task.
    - The tool offers the option `Other`. The user types the id of a task there, or the text `new_task <title>` to create a task with a title.
    - The picker holds four options. Show the active tasks first. The other tasks stay in the table of the step 4.
    - If the tool `AskUserQuestion` is not available, ask the user in the chat. Give the id of every task, the letter of the choice, and the text `new_task <title>`.
    - Read the answer of the user:
      - a task id → bind that task with `task.py use <TASK-ID>`. Go to the step 9.
      - `new_task <title>` → go to the step 7 with that title.
-     - `new_task` or `Create a new task` → go to the step 7 without a title.
+     - `new_task` or `Create a new task` → ask for the request text. Then go to the step 7 with that text as the title.
 7. Create the task:
    - With a title: `python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" new "<the title>"`.
-   - Without a title: `python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" new`.
+   - Without a title: `python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" new`. The title of the task becomes the id of the task. The phase `route` asks the user for the request later.
    - Take the id of the new task from the output of the command.
 8. Bind the new task with `python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" use <TASK-ID>`.
 9. Report the task, the phase, and the next command. Take the next command from the output of the command `task.py use`. Do not build it from the phase.

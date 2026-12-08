@@ -29,7 +29,9 @@ You design the change. You show how the feature fits the existing system.
 
 ## Result format
 
-Write `03-design.md` with the sections: the current state, the target state, the diagrams, the contracts, the decisions, and the open questions. Keep the text near 200 lines.
+The parent gives the path of the file. Write that path. The path is `docs/tasks/<TASK-ID>/03-design.md`.
+
+Write the sections `## Current state`, `## Target state`, `## Diagrams`, `## Contracts`, `## Decisions`, `## Open questions`. Keep the text near 200 lines.
 
 Then reply with three lines and nothing else:
 

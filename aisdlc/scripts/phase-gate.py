@@ -83,30 +83,6 @@ def git_blockers(task_id, target):
     return blockers
 
 
-def map_blockers(target):
-    """Return the reasons that the map of the paths blocks the transition.
-
-    The phase 'route' prepares the project. The gate reports no blocker
-    about the map for that phase. The gate reads the map of the project.
-    It never reads the map of the plugin.
-    """
-    if target == aisdlc.ROUTE:
-        return []
-    status = aisdlc.domain_map_status()
-    if status == "missing":
-        return [
-            "the map of the paths is missing. "
-            "The phase route prepares the project and the user confirms the classes of the paths "
-            f"in '{aisdlc.DOMAIN_MAP_PATH}'"
-        ]
-    if status == "template":
-        return [
-            "the map of the paths holds the marker of the template. "
-            f"The user confirms the classes of the paths in '{aisdlc.DOMAIN_MAP_PATH}'"
-        ]
-    return []
-
-
 def check_transition(task_id, target):
     """Return the list of the reasons that block the transition."""
     blockers = []
@@ -124,7 +100,6 @@ def check_transition(task_id, target):
             "the task waits for the router. "
             "The rule: the router decides the phases of the task before any phase starts"
         )
-    blockers.extend(map_blockers(target))
     if not aisdlc.allowed_transition(current, target, state):
         blockers.append(f"the phase '{target}' does not follow the phase '{current}'")
 

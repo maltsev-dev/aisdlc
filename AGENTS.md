@@ -20,7 +20,6 @@ claude --plugin-dir aisdlc
 |---|---|
 | `README.md` | the public description of the framework |
 | `aisdlc/docs/architecture/` | the policy and the knowledge base of the framework |
-| `docs/architecture/domain-map.md` | the class of each path of this repository. The review routing reads it |
 | `docs/source/` | the material the framework grew from |
 | `docs/audit/00-audit.md` | the audit of the framework and the known defects |
 | `tests/` | the checks of the framework. The tests build their fixture in a temporary directory |
@@ -33,12 +32,11 @@ The policy documents live in `aisdlc/docs/architecture/`.
 | `engineering-principles.md` | the rules the agents follow |
 | `architecture-rules.md` | the rules ARCH-001 and ARCH-002 |
 | `architecture-decisions.md` | the decisions of the framework |
-| `domain-map.md` | the default map of the plugin. A target project reads it |
 | `domain-model.md` | the entities of the framework |
 | `security-model.md` | the trust boundaries |
 | `system-overview.md` | the picture of the system |
 
-The rules for the protected paths point at `docs/architecture/`. That path is the layout of a target repository. The domain map of this repository sits at `docs/architecture/domain-map.md`. The file `aisdlc/docs/architecture/domain-map.md` holds the default map of the plugin.
+The rules for the protected paths point at `docs/architecture/`. That path is the layout of a target repository.
 
 ## The plugin
 
@@ -79,7 +77,7 @@ The phases 8 and 9 (deploy, end-to-end QA) belong to the CI pipeline. They do no
 
 The phase `/aisdlc:route` runs before the first phase. It decides which phases the task needs.
 
-The phase prepares the project first. The command `task.py prepare-project` creates `docs/tasks/` and `docs/architecture/domain-map.md` when they miss. It never overwrites a file of the project. The user confirms the class of each path of the map. The gate blocks every phase except `route` while the map misses or holds the marker of the template.
+The phase prepares the project first. The command `task.py prepare-project` creates `docs/tasks/` when it misses. It never overwrites a file of the project.
 
 | Type | Phases | Note |
 |---|---|---|
@@ -225,6 +223,20 @@ The parser `read_front_matter` in `aisdlc/scripts/aisdlc.py` reads the header li
 
 The constant `REQUIRED_SECTIONS` names the level-two headings of each artifact. The script `validate-artifacts.py` checks them.
 
+## The request of a task
+
+The title of a task holds the request of the user. The field `title` of `state.json` holds it. The command of the phase `route` carries the same text after the task id.
+
+The title equals the id of the task when the task holds no request. The phase `route` asks the user for the request then. The script `route-task.py` refuses an empty request and returns the code 2. The script stores the request as the title when the title holds no request.
+
+## The skipped phases
+
+The routing skips some phases. The field `routing.skipped_phases` of `state.json` names them. The field `routing.phases` names the phases that run.
+
+A phase reads only the artifacts of the phases that run. A phase that the routing skips leaves no artifact. The agent must not look for the file of a skipped phase. The agent must not ask the user for it.
+
+The criteria of the plan come from the QA plan. When the phase `qa-plan` is skipped, the criteria come from the brief. Every criterion of the brief gets the id `AC-1`, `AC-2`, and so on.
+
 ## The contract lives in the code
 
 `aisdlc/scripts/aisdlc.py` holds the contract. Every validator imports it.
@@ -362,15 +374,11 @@ Not every task needs every phase.
 | Trivial | The normal CI gates. No task directory. |
 | Small | A short plan with the user approval. Then the implementation. |
 | Medium | Research, plan, implement. |
-| Large or Core | The full cycle. |
+| Large or a core task | The full cycle. |
 
 ## Review routing
 
-Classify each changed path with `docs/architecture/domain-map.md` as Core, Supporting, or Generic.
-
-- Core: the user reviews every PR.
-- Supporting: the user reviews about half of the PRs.
-- Generic: the user reviews about 15% of the PRs.
+The user reviews every pull request of the repository of the framework.
 
 The user always reviews the changes to the authentication, the payments, the personal data, the data migrations, the public API, the infrastructure as code, and the gate configuration.
 
@@ -408,7 +416,7 @@ python aisdlc/scripts/migrate-state.py TASK-001         # raise the state of the
 python aisdlc/scripts/reply.py TASK-001                # the two lines of the footer
 bash aisdlc/scripts/create-worktree.sh TASK-001       # the worktree on the branch task/TASK-001. The command calls the task CLI.
 python aisdlc/scripts/task.py list                    # the tasks and their sessions
-python aisdlc/scripts/task.py prepare-project        # create the missing paths of the project: the tasks, the domain map
+python aisdlc/scripts/task.py prepare-project        # create the missing paths of the project: the folder of the tasks
 python aisdlc/scripts/task.py init                    # prepare the project and write the launcher of the status line
 python aisdlc/scripts/task.py current                 # the task of this session
 python aisdlc/scripts/task.py status                  # one line about the task of this session

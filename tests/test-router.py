@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Checks the router. The script holds the cases of the task types and the sizes."""
 
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -20,7 +23,7 @@ spec.loader.exec_module(router)
 
 PROFILES = router.load_profiles()
 
-CHECKS = 4
+CHECKS = 6
 
 CASES = [
     ("fix the crash in the login form", "bugfix", "medium", "research"),
@@ -86,6 +89,73 @@ def check_specialization():
     return errors
 
 
+def check_empty_request():
+    """Check TC-05. The router refuses a task that holds no request."""
+    errors = []
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as temp:
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=temp)
+        result = subprocess.run(
+            [sys.executable, str(SCRIPTS / "task.py"), "new", "TASK-001"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            cwd=temp, env=env,
+        )
+        if result.returncode != 0:
+            return [f"TC-05: the script task.py failed ({result.stderr.strip()})"]
+
+        result = subprocess.run(
+            [sys.executable, str(ROUTER), "--text", "", "--task", "TASK-001"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            cwd=temp, env=env,
+        )
+        if result.returncode != 2:
+            errors.append(
+                f"TC-05: the router returned the code {result.returncode} for a task with no request. "
+                "The test expects the code 2"
+            )
+        if "request text is empty" not in result.stderr:
+            errors.append(
+                f"TC-05: the router reported '{result.stderr.strip()}'. "
+                "The test expects the report 'request text is empty'"
+            )
+    return errors
+
+
+def check_request_becomes_the_title():
+    """Check TC-06. The router stores the request as the title of the task."""
+    errors = []
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as temp:
+        env = dict(os.environ, CLAUDE_PROJECT_DIR=temp)
+        result = subprocess.run(
+            [sys.executable, str(SCRIPTS / "task.py"), "new", "TASK-001"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            cwd=temp, env=env,
+        )
+        if result.returncode != 0:
+            return [f"TC-06: the script task.py failed ({result.stderr.strip()})"]
+
+        result = subprocess.run(
+            [sys.executable, str(ROUTER), "--text", "fix the login crash",
+             "--task", "TASK-001", "--write"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            cwd=temp, env=env,
+        )
+        if result.returncode != 0:
+            return [f"TC-06: the script route-task failed ({result.stderr.strip()})"]
+
+        state_path = Path(temp) / "docs" / "tasks" / "TASK-001" / "state.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        if state.get("title") != "fix the login crash":
+            errors.append(
+                f"TC-06: the title of the task is '{state.get('title')}'. "
+                "The test expects 'fix the login crash'"
+            )
+    return errors
+
+
 def main():
     code = runner.run(
         "test-router",
@@ -94,6 +164,8 @@ def main():
             check_phases,
             check_size,
             check_specialization,
+            check_empty_request,
+            check_request_becomes_the_title,
         ],
         CHECKS,
     )

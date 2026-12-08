@@ -26,7 +26,7 @@ HOOKS = PLUGIN_ROOT / "hooks"
 
 import runner  # noqa: E402
 
-CASES = 19
+CASES = 20
 
 TEMP = Path(tempfile.mkdtemp(prefix="aisdlc-test-"))
 SKIP_NAMES = {".git", ".worktrees", "__pycache__"}
@@ -415,8 +415,6 @@ def check_project_root():
         )
     if not (project / "docs" / "tasks").is_dir():
         errors.append("TC-10: the script created no folder for the tasks in the project")
-    if not (project / "docs" / "architecture" / "domain-map.md").is_file():
-        errors.append("TC-10: the script created no domain map in the project")
 
     shutil.rmtree(project, ignore_errors=True)
     return errors
@@ -732,12 +730,8 @@ def check_prepare_project():
             errors.append(f"TC-03: the command printed {len(lines)} lines. The test expects one line")
         if "docs/tasks/" not in result.stdout:
             errors.append(f"TC-03: the output names no folder of the tasks. The output: {result.stdout.strip()}")
-        if "docs/architecture/domain-map.md" not in result.stdout:
-            errors.append(f"TC-03: the output names no map of the paths. The output: {result.stdout.strip()}")
     if not (project / "docs" / "tasks").is_dir():
         errors.append("TC-03: the command created no folder for the tasks")
-    if not (project / "docs" / "architecture" / "domain-map.md").is_file():
-        errors.append("TC-03: the command created no map of the paths")
 
     second = run_task_cli(["prepare-project"], project)
     if second.returncode != 0:
@@ -751,27 +745,22 @@ def check_prepare_project():
     result = run_task_cli(["prepare-project"], project)
     if result.returncode != 0:
         errors.append(f"TC-04: the command prepare-project failed ({result.stderr.strip()})")
-    else:
-        if "docs/architecture/domain-map.md" not in result.stdout:
-            errors.append(f"TC-04: the output names no created map. The output: {result.stdout.strip()}")
-        if "docs/tasks" in result.stdout:
-            errors.append(f"TC-04: the output names the folder of the tasks. The output: {result.stdout.strip()}")
-    if not (project / "docs" / "architecture" / "domain-map.md").is_file():
-        errors.append("TC-04: the command created no map of the paths")
+    elif "the project holds the layout already" not in result.stdout:
+        errors.append(f"TC-04: the output does not state that the layout exists. The output: {result.stdout.strip()}")
+    if "docs/tasks" in result.stdout:
+        errors.append(f"TC-04: the output names the folder of the tasks. The output: {result.stdout.strip()}")
 
     shutil.rmtree(project, ignore_errors=True)
 
-    project = make_layout_project()
-    map_path = project / "docs" / "architecture" / "domain-map.md"
-    map_path.write_text("# The map of the paths\n\n| Path | Class |\n| --- | --- |\n| src | Generic |\n", encoding="utf-8")
-    before = map_path.read_text(encoding="utf-8")
+    project = Path(tempfile.mkdtemp(prefix="aisdlc-layout-"))
+    note_path = project / "docs" / "notes.md"
+    note_path.parent.mkdir(parents=True)
+    note_path.write_text("# The note of the project\n", encoding="utf-8")
     result = run_task_cli(["prepare-project"], project)
     if result.returncode != 0:
         errors.append(f"TC-05: the command prepare-project failed ({result.stderr.strip()})")
-    elif "the project holds the layout already" not in result.stdout:
-        errors.append(f"TC-05: the output does not state that the layout exists. The output: {result.stdout.strip()}")
-    if map_path.read_text(encoding="utf-8") != before:
-        errors.append("TC-05: the command overwrote the map of the paths")
+    if note_path.read_text(encoding="utf-8") != "# The note of the project\n":
+        errors.append("TC-05: the command changed a file of the project")
 
     shutil.rmtree(project, ignore_errors=True)
     return errors
@@ -792,12 +781,57 @@ def check_init_keeps_the_behaviour():
             errors.append(f"TC-15: the output holds no block of the settings. The output: {result.stdout.strip()}")
     if not (project / "docs" / "tasks").is_dir():
         errors.append("TC-15: the command init created no folder for the tasks")
-    if not (project / "docs" / "architecture" / "domain-map.md").is_file():
-        errors.append("TC-15: the command init created no map of the paths")
     if not (project / ".claude" / "aisdlc" / "statusline.sh").is_file():
         errors.append("TC-15: the command init copied no launcher of the status line")
 
     shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
+def check_current_step():
+    """Check TC-20. The script finds the step that runs now in the log of the implementation."""
+    errors = []
+    task_dir = Path(TEMP) / "docs" / "tasks" / FIRST_TASK
+    log = task_dir / "06-implement.md"
+
+    log.write_text(
+        "---\nphase: implement\n---\n\n"
+        "## Steps\n\n"
+        "| Step | Name | Result |\n|---|---|---|\n"
+        "| S1 | The first step | done |\n"
+        "| S2 | The second step | done |\n"
+        "| S3 | The third step | pending |\n"
+        "\n"
+        "## Commands and results\n\n"
+        "| Step | Command | Result |\n|---|---|---|\n"
+        "| S1 | the check of the step | the code 0 |\n",
+        encoding="utf-8",
+    )
+
+    step, total = task_cli.current_step(task_dir)
+    if step != "S3":
+        errors.append(
+            f"TC-20: the script found the step '{step}'. The test expects 'S3'"
+        )
+    if total != 1:
+        errors.append(
+            f"TC-20: the script found {total} steps of the plan. The test expects 1"
+        )
+
+    log.write_text(
+        "---\nphase: implement\n---\n\n"
+        "## Steps\n\n"
+        "| Step | Result |\n|---|---|\n"
+        "| S1 | done |\n"
+        "| S2 | done |\n",
+        encoding="utf-8",
+    )
+    step, _ = task_cli.current_step(task_dir)
+    if step is not None:
+        errors.append(
+            f"TC-20: the script found the step '{step}' after every step passed. "
+            "The test expects no step"
+        )
     return errors
 
 
@@ -826,6 +860,7 @@ def main():
             check_commit_belongs_to_the_branch,
             check_prepare_project,
             check_init_keeps_the_behaviour,
+            check_current_step,
         ],
         CASES,
     )

@@ -174,9 +174,10 @@ def check_footer_of_running_phase():
 
 
 def check_footer_of_new_task():
-    """Check TC-05. The footer of a new task names the phase 'route'."""
+    """Check TC-05. The footer of a new task names the phase 'route' and the request."""
     errors = []
-    code, out, err = run_script("task.py", ["new", "A new task of the footer"])
+    title = "A new task of the footer"
+    code, out, err = run_script("task.py", ["new", title])
     if code != 0:
         return [f"TC-05: the script task.py failed ({err.strip()})"]
 
@@ -192,7 +193,7 @@ def check_footer_of_new_task():
         return [f"TC-05: the script reply.py failed ({err.strip()})"]
 
     lines = [line for line in out.splitlines() if line.strip()]
-    expected = ["Phase: route — queued", f"Next: /aisdlc:route {task_id}"]
+    expected = ["Phase: route — queued", f"Next: /aisdlc:route {task_id} {title}"]
     if lines != expected:
         errors.append(f"TC-05: the footer holds {lines}. The test expects {expected}")
     return errors

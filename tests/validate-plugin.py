@@ -156,63 +156,8 @@ def check_principles():
     return errors
 
 
-def check_domain_map_template():
-    """Return the errors of the template of the map of the paths.
-
-    The template starts with the marker of the constant. The gate reads the
-    marker. The template and the constant must agree.
-    """
-    errors = []
-    template = PLUGIN_ROOT / "docs" / "architecture" / "domain-map-template.md"
-    if not template.is_file():
-        return [f"the template of the map of the paths is missing at {template}"]
-
-    marker = getattr(aisdlc, "DOMAIN_MAP_MARKER", "")
-    if not marker:
-        return ["the module aisdlc holds no constant DOMAIN_MAP_MARKER"]
-
-    lines = template.read_text(encoding="utf-8").splitlines()
-    if not lines:
-        return [f"the template of the map of the paths is empty at {template}"]
-
-    if lines[0].strip() != marker:
-        errors.append(
-            "the template of the map of the paths does not start with the marker. "
-            f"The rule: the first line is '{marker}'"
-        )
-
-    return errors
-
-
-def check_domain_map_marker_in_skill():
-    """Return the errors of the marker of the map in the skill of the route.
-
-    The skill reads the marker with the rule of the helper. The skill keeps
-    the marker in its text. The constant and the skill must agree.
-    """
-    errors = []
-    marker = getattr(aisdlc, "DOMAIN_MAP_MARKER", "")
-    if not marker:
-        return ["the module aisdlc holds no constant DOMAIN_MAP_MARKER"]
-
-    skill = PLUGIN_ROOT / "skills" / "route" / "SKILL.md"
-    if not skill.is_file():
-        return [f"the skill of the route is missing at {skill}"]
-
-    text = skill.read_text(encoding="utf-8")
-    if marker not in text:
-        errors.append(
-            "the skill of the route holds no marker of the map of the paths. "
-            f"The rule: the skill holds the line '{marker}'"
-        )
-
-    return errors
-
-
 def main():
     errors = check_manifest() + check_components() + check_principles()
-    errors += check_domain_map_template()
-    errors += check_domain_map_marker_in_skill()
 
     for error in errors:
         print(f"ERROR: {error}")

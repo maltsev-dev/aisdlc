@@ -12,9 +12,9 @@ The command of the phase carries the task id. Without it, read the task of the s
 
 The phase `route` runs before the other phases. It decides the phase list of the task.
 
-The phase `route` prepares the project as its first step. The command `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prepare-project` creates the folder `docs/tasks/` and the file `docs/architecture/domain-map.md` when they miss. It never overwrites a file of the project.
+The phase `route` prepares the project as its first step. The command `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prepare-project` creates the folder `docs/tasks/` when it misses. It never overwrites a file of the project.
 
-The phase reads `docs/architecture/domain-map.md`. When the file holds the marker of the template, the agent proposes a class for each path of the project. The user confirms the classes. The agent writes the map and removes the marker. The question about the classes and the question about the routing go in one message.
+The phase takes the text of the request. When the command of the phase carries no request, the agent asks the user for the text. The router reads the text.
 
 The task waits in the phase `route` until the router writes the decision. The field `routing` of the state file holds the decision. The gate blocks every other phase while the field `routing` is absent.
 
@@ -24,9 +24,50 @@ The phase `route` ends with the command `advance-state.py <TASK-ID> route approv
 
 Check the gate before the work: `python ${CLAUDE_PLUGIN_ROOT}/scripts/phase-gate.py check <TASK-ID> <phase>`. Stop when the command fails. The blockers sit in the output of the command.
 
-The gate blocks every phase except `route` while the map of the paths of the project misses or holds the marker of the template. The phase `route` prepares the project, so the gate lets that phase start.
+The gate blocks the phase when the state of the task forbids the move. The phase `route` prepares the project, so the gate lets that phase start.
 
 A validator reports the checks that it skipped. Each skipped check names the phase of the check and the reason of the skip. The gate blocks the phase when a validator skipped the check of a phase that runs before it. The gate blocks the phase when the artifact of such a phase is missing.
+
+## The skipped phases
+
+The routing skips some phases. The field `routing.skipped_phases` of the state file names them. The field `routing.phases` names the phases that run.
+
+A phase reads only the artifacts of the phases that run. A phase that the routing skips leaves no artifact. The agent must not look for the file of a skipped phase. The agent must not ask the user for it.
+
+| The phase reads | It reads the file when | It reads nothing when |
+|---|---|---|
+| `00-enrich.md` | the phase `enrich` runs | the phase `enrich` is skipped |
+| `02-research.md` | the phase `research` runs | the phase `research` is skipped |
+| `03-design.md` | the phase `design` runs | the phase `design` is skipped |
+| `04-qa-plan.md` | the phase `qa-plan` runs | the phase `qa-plan` is skipped |
+| `06-plan.md` | the phase `plan` runs | the phase `plan` is skipped |
+
+The criteria of the plan come from the QA plan. When the phase `qa-plan` is skipped, the criteria come from the brief. Every criterion of the brief gets the id `AC-1`, `AC-2`, and so on. The plan holds one row per criterion in the section `## Cross-step acceptance criteria`.
+
+## The request of a task
+
+The title of a task holds the request of the user. The field `title` of the state file holds it. The command of the phase `route` carries the same text after the task id.
+
+The title equals the id of the task when the task holds no request. The phase `route` asks the user for the request then.
+
+## The header of an artifact
+
+Every artifact starts with a front-matter. The header holds five keys. Write it before the body of the file.
+
+```text
+---
+phase: <the phase that owns the file>
+task: <the id of the task>
+inputs: [<the files that the phase read>, <comma separated>]
+status: draft
+approved_by: null
+---
+
+```
+
+The value of `status` is `draft` while the phase runs. The script `advance-state.py` writes `approved` and the name of the user. The agent never writes `approved` and never writes a name in `approved_by`. The hook of the protected paths blocks such a write.
+
+The validator checks the header. It names the missing key.
 
 ## The approval
 
@@ -66,7 +107,7 @@ Reply to the user with three lines and nothing else:
     Phase: <phase> — <the status from state.json>
     Next: /aisdlc:<the next phase> <TASK-ID>
 
-The skill of the phase names the next phase and its arguments. The script `reply.py` prints the last two lines. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/reply.py <TASK-ID>` and paste the two lines of the output. The agent never writes the two lines by hand.
+The skill of the phase names the next phase and its arguments. The command of the phase `route` carries the request text after the task id. The script `reply.py` prints the last two lines. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/reply.py <TASK-ID>` and paste the two lines of the output. The agent never writes the two lines by hand.
 
 ## The status of the phase
 
