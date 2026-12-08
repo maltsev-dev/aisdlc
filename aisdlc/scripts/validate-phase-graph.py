@@ -66,32 +66,41 @@ def has_cycle(steps):
 
 def check_graph(task_dir):
     errors = []
+    skipped = []
     state = aisdlc.load_state(task_dir)
     routing = (state or {}).get("routing") or {}
     active = routing.get("phases", [])
     if active and "plan" not in active:
-        return errors
+        return errors, skipped
     order = aisdlc.active_phases(state or {})
     current = (state or {}).get("current_phase", "")
     if "plan" in order and aisdlc.is_before(state or {}, current, "plan"):
-        return errors
+        skipped.append(aisdlc.skipped_check("plan", "the phase plan did not start yet"))
+        return errors, skipped
 
     plan_path = task_dir / "06-plan.md"
     if not plan_path.is_file():
         if aisdlc.artifact_required(state or {}, "plan"):
-            return [
-                f"{task_dir.name}: the file 06-plan.md is missing. "
-                f"The rule: the phase 'plan' owns the files '05-outline.md' and '06-plan.md'"
-            ]
-        return errors
+            return (
+                [
+                    f"{task_dir.name}: the file 06-plan.md is missing. "
+                    f"The rule: the phase 'plan' owns the files '05-outline.md' and '06-plan.md'"
+                ],
+                skipped,
+            )
+        skipped.append(aisdlc.skipped_check("plan", "the file 06-plan.md is missing"))
+        return errors, skipped
 
     text = plan_path.read_text(encoding="utf-8")
     steps = parse_steps(text)
     if not steps:
-        return [
-            f"{task_dir.name}: the plan has no step. "
-            f"The rule: the section '## Steps' holds at least one step in the format '{STEP_FORMAT}'"
-        ]
+        return (
+            [
+                f"{task_dir.name}: the plan has no step. "
+                f"The rule: the section '## Steps' holds at least one step in the format '{STEP_FORMAT}'"
+            ],
+            skipped,
+        )
 
     ids = [step["id"] for step in steps]
     if len(ids) != len(set(ids)):
@@ -124,7 +133,7 @@ def check_graph(task_dir):
             f"The rule: the graph of the steps holds no cycle"
         )
 
-    return errors
+    return errors, skipped
 
 
 def check_states(task_dir):
@@ -153,6 +162,18 @@ def check_states(task_dir):
     return errors
 
 
+def check_all():
+    """Check every task. Return the errors and the skipped checks."""
+    errors = []
+    skipped = []
+    for task_dir in aisdlc.find_tasks():
+        task_errors, task_skipped = check_graph(task_dir)
+        errors.extend(task_errors)
+        errors.extend(check_states(task_dir))
+        skipped.extend(task_skipped)
+    return errors, skipped
+
+
 def main():
     tasks = aisdlc.find_tasks()
     if not tasks:
@@ -160,12 +181,18 @@ def main():
         return 0
 
     errors = []
+    skipped = []
     for task_dir in tasks:
-        errors.extend(check_graph(task_dir))
+        task_errors, task_skipped = check_graph(task_dir)
+        errors.extend(task_errors)
         errors.extend(check_states(task_dir))
+        skipped.extend(task_skipped)
 
     for error in errors:
         print(f"ERROR: {error}")
+
+    for record in skipped:
+        print(f"SKIPPED: {record['phase']} - {record['reason']}")
 
     if errors:
         print(f"validate-phase-graph: FAILED ({len(errors)} errors)")

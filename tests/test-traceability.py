@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the traceability validator against a task without a QA plan.
 
-The script holds the cases TC-01 to TC-03 of the fixture task.
+The script holds the cases TC-01 to TC-03 and TC-21 of the fixture task.
 It builds the fixture task in a temporary directory.
 It runs the validator on the copy.
 It reads the exit code and the output of the validator.
@@ -67,6 +67,13 @@ def drop_qa_row(state, task_dir):
     path.write_text("".join(kept), encoding="utf-8")
 
 
+def drop_qa_file(state, task_dir):
+    """Remove the file of the QA plan. The routing keeps the phase."""
+    path = task_dir / "04-qa-plan.md"
+    if path.is_file():
+        path.unlink()
+
+
 def run_validator(temp):
     """Run the validator on the temporary project. Return the code and the output."""
     environment = dict(os.environ)
@@ -130,19 +137,33 @@ def check_qa_plan_coverage():
     return errors
 
 
+def check_skipped():
+    """Check TC-21. The validator names the check that it skipped."""
+    errors = []
+    temp, _ = build_task(drop_qa_file)
+    code, output = run_validator(temp)
+    shutil.rmtree(temp, ignore_errors=True)
+    if "SKIPPED: qa-plan" not in output:
+        errors.append(
+            f"TC-21: the validator reported '{output.strip()}'. "
+            f"The test expects the line 'SKIPPED: qa-plan'"
+        )
+    return errors
+
+
 def main():
     errors = []
-    for check in [check_no_qa_plan, check_requirement_without_qa_plan, check_qa_plan_coverage]:
+    for check in [check_no_qa_plan, check_requirement_without_qa_plan, check_qa_plan_coverage, check_skipped]:
         errors.extend(check())
 
     for error in errors:
         print(f"ERROR: {error}")
 
     if errors:
-        print("test-traceability: FAILED (3 cases)")
+        print("test-traceability: FAILED (4 cases)")
         return 1
 
-    print("test-traceability: OK (3 cases)")
+    print("test-traceability: OK (4 cases)")
     return 0
 
 

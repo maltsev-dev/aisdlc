@@ -2,6 +2,10 @@
 """Checks the traceability chain: requirement, acceptance criterion, test scenario.
 
 Every message carries the rule that it breaks and the form that passes.
+The validator splits the chain in two. The chain of the QA plan runs from the
+criterion to the test scenario. The chain of the plan runs from the
+requirement to the criterion and to the step. A check that could not run
+reports the phase of the check and the reason.
 
 Usage:
     python aisdlc/scripts/validate-traceability.py
@@ -52,62 +56,81 @@ def parse_qa_map(text):
     return mapping
 
 
-def check_task(task_dir, write=False):
+def check_qa_chain(task_dir, state):
+    """Check the chain of the QA plan: the criterion to the test scenario.
+
+    Return the errors and the skipped checks.
+    """
     errors = []
-    state = aisdlc.load_state(task_dir)
-    routing = (state or {}).get("routing") or {}
-    active = routing.get("phases", [])
-    if active and ("enrich" not in active or "plan" not in active):
-        return errors, []
-    order = aisdlc.active_phases(state or {})
-    current = (state or {}).get("current_phase", "")
-    if "plan" in order and aisdlc.is_before(state or {}, current, "plan"):
-        return errors, []
-    needs_qa = not active or "qa-plan" in active
+    skipped = []
+    active = ((state or {}).get("routing") or {}).get("phases") or []
+    if active and "qa-plan" not in active:
+        return errors, skipped
 
-    enrich = read(task_dir, "00-enrich.md")
-    plan = read(task_dir, "06-plan.md")
     qa_plan = read(task_dir, "04-qa-plan.md")
-
-    missing = []
-    if enrich is None:
-        missing.append("00-enrich.md")
-    if plan is None:
-        missing.append("06-plan.md")
-    if needs_qa and qa_plan is None:
-        missing.append("04-qa-plan.md")
-
-    if missing:
-        for name, phase in [("00-enrich.md", "enrich"), ("06-plan.md", "plan"), ("04-qa-plan.md", "qa-plan")]:
-            if name in missing and not aisdlc.artifact_required(state or {}, phase):
-                missing.remove(name)
-        if missing:
-            return (
-                [
-                    f"{task_dir.name}: the traceable artifacts are missing. "
-                    f"The rule: the chain reads '00-enrich.md', '06-plan.md', and '04-qa-plan.md'"
-                ],
-                [],
+    if qa_plan is None:
+        if active:
+            skipped.append(
+                aisdlc.skipped_check("qa-plan", "the file 04-qa-plan.md is missing")
             )
-        return errors, []
+        return errors, skipped
+
+    qa_map = parse_qa_map(qa_plan)
+    scenario_ids = aisdlc.ids_in(
+        aisdlc.section_text(qa_plan, "## Scenarios"), aisdlc.TC_PATTERN
+    )
+    used = set()
+    for ac, tcs in qa_map.items():
+        if not tcs:
+            errors.append(
+                f"{task_dir.name}: the criterion {ac} has no test scenario. "
+                f"The rule: every criterion has at least one scenario"
+            )
+        for tc in tcs:
+            used.add(tc)
+            if tc not in scenario_ids:
+                errors.append(
+                    f"{task_dir.name}: the scenario {tc} does not exist in the QA plan. "
+                    f"The rule: every id of the traceability table names a scenario of the section '## Scenarios'"
+                )
+    for tc in scenario_ids:
+        if tc not in used:
+            errors.append(
+                f"{task_dir.name}: the scenario {tc} covers no criterion. "
+                f"The rule: every scenario of the section '## Scenarios' names a criterion of the table"
+            )
+    return errors, skipped
+
+
+def check_full_chain(task_dir, state):
+    """Check the chain of the plan: the requirement to the criterion.
+
+    Return the errors and the skipped checks.
+    """
+    errors = []
+    skipped = []
+    active = ((state or {}).get("routing") or {}).get("phases") or []
+    if active and ("enrich" not in active or "plan" not in active):
+        return errors, skipped
+
+    plan = read(task_dir, "06-plan.md")
+    if plan is None:
+        if active:
+            skipped.append(aisdlc.skipped_check("plan", "the file 06-plan.md is missing"))
+        return errors, skipped
+    enrich = read(task_dir, "00-enrich.md")
+    if enrich is None:
+        if active:
+            skipped.append(aisdlc.skipped_check("enrich", "the file 00-enrich.md is missing"))
+        return errors, skipped
 
     requirements = aisdlc.ids_in(enrich, aisdlc.REQ_PATTERN)
     plan_map = parse_plan_map(plan)
-    if needs_qa:
-        qa_map = parse_qa_map(qa_plan)
-        scenario_ids = aisdlc.ids_in(
-            aisdlc.section_text(qa_plan, "## Scenarios"), aisdlc.TC_PATTERN
-        )
-    else:
-        qa_map = {}
-        scenario_ids = []
-
     if not requirements:
         errors.append(
             f"{task_dir.name}: the enrich artifact has no REQ id. "
             f"The rule: every acceptance criterion of the enrich artifact gets the id 'REQ-001'"
         )
-
     for req in requirements:
         covering = [ac for ac, reqs in plan_map.items() if req in reqs]
         if not covering:
@@ -116,52 +139,67 @@ def check_task(task_dir, write=False):
                 f"The rule: the section '## Cross-step acceptance criteria' maps every criterion to its requirements. "
                 f"The form that passes: | AC-1 | The statement of the criterion | {req} | S1 |"
             )
-
     for ac, reqs in plan_map.items():
         if not reqs:
             errors.append(
                 f"{task_dir.name}: the criterion {ac} covers no requirement. "
                 f"The rule: every row of the criteria table names the requirements of the criterion"
             )
-        if not needs_qa:
-            continue
-        if ac not in qa_map:
-            errors.append(
-                f"{task_dir.name}: the QA plan does not cover {ac}. "
-                f"The rule: the section '## Traceability' maps every criterion of the plan to its scenarios. "
-                f"The form that passes: | {ac} | TC-01, TC-02 |"
-            )
-            continue
-        if not qa_map[ac]:
-            errors.append(
-                f"{task_dir.name}: the criterion {ac} has no test scenario. "
-                f"The rule: every criterion has at least one scenario"
-            )
-        for tc in qa_map[ac]:
-            if tc not in scenario_ids:
-                errors.append(
-                    f"{task_dir.name}: the scenario {tc} does not exist in the QA plan. "
-                    f"The rule: every id of the traceability table names a scenario of the section '## Scenarios'"
-                )
 
-    for ac in (qa_map if needs_qa else {}):
-        if ac not in plan_map:
-            errors.append(
-                f"{task_dir.name}: the QA plan covers the unknown criterion {ac}. "
-                f"The rule: the criteria of the QA plan come from the plan"
-            )
+    if not active or "qa-plan" in active:
+        qa_plan = read(task_dir, "04-qa-plan.md")
+        if qa_plan is not None:
+            qa_map = parse_qa_map(qa_plan)
+            for ac in plan_map:
+                if ac not in qa_map:
+                    errors.append(
+                        f"{task_dir.name}: the QA plan does not cover {ac}. "
+                        f"The rule: the section '## Traceability' maps every criterion of the plan to its scenarios. "
+                        f"The form that passes: | {ac} | TC-01, TC-02 |"
+                    )
+            for ac in qa_map:
+                if ac not in plan_map:
+                    errors.append(
+                        f"{task_dir.name}: the QA plan covers the unknown criterion {ac}. "
+                        f"The rule: the criteria of the QA plan come from the plan"
+                    )
+    return errors, skipped
 
+
+def build_matrix(task_dir):
+    """Return the rows of the traceability matrix. Return an empty list when it misses."""
+    state = aisdlc.load_state(task_dir)
+    active = ((state or {}).get("routing") or {}).get("phases") or []
+    if active and "plan" not in active:
+        return []
+    enrich = read(task_dir, "00-enrich.md")
+    plan = read(task_dir, "06-plan.md")
+    qa_plan = read(task_dir, "04-qa-plan.md")
+    if enrich is None or plan is None:
+        return []
+    plan_map = parse_plan_map(plan)
+    qa_map = parse_qa_map(qa_plan) if qa_plan is not None else {}
     matrix = []
     for ac in sorted(plan_map):
         row = {"ac": ac, "reqs": plan_map[ac], "tcs": qa_map.get(ac, [])}
-        status = "Covered" if row["tcs"] else "Missing"
-        row["status"] = status
+        row["status"] = "Covered" if row["tcs"] else "Missing"
         matrix.append(row)
+    return matrix
 
+
+def check_task(task_dir, write=False):
+    """Check the task. Return the errors and the skipped checks."""
+    state = aisdlc.load_state(task_dir)
+    errors, skipped = check_qa_chain(task_dir, state)
+    more_errors, more_skipped = check_full_chain(task_dir, state)
+    errors.extend(more_errors)
+    skipped.extend(more_skipped)
+
+    matrix = build_matrix(task_dir)
     if write and matrix:
         write_matrix(task_dir, matrix)
 
-    return errors, matrix
+    return errors, skipped
 
 
 def write_matrix(task_dir, matrix):
@@ -187,6 +225,17 @@ def write_matrix(task_dir, matrix):
     (task_dir / "traceability.md").write_text("\n".join(lines), encoding="utf-8")
 
 
+def check_all():
+    """Check every task. Return the errors and the skipped checks."""
+    errors = []
+    skipped = []
+    for task_dir in aisdlc.find_tasks():
+        task_errors, task_skipped = check_task(task_dir)
+        errors.extend(task_errors)
+        skipped.extend(task_skipped)
+    return errors, skipped
+
+
 def main():
     write = "--write" in sys.argv
     tasks = aisdlc.find_tasks()
@@ -195,12 +244,17 @@ def main():
         return 0
 
     errors = []
+    skipped = []
     for task_dir in tasks:
-        task_errors, _ = check_task(task_dir, write)
+        task_errors, task_skipped = check_task(task_dir, write)
         errors.extend(task_errors)
+        skipped.extend(task_skipped)
 
     for error in errors:
         print(f"ERROR: {error}")
+
+    for record in skipped:
+        print(f"SKIPPED: {record['phase']} - {record['reason']}")
 
     if errors:
         print(f"validate-traceability: FAILED ({len(errors)} errors)")

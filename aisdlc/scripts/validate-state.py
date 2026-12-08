@@ -210,6 +210,15 @@ def check_task(task_dir):
     return errors
 
 
+def check_all():
+    """Check every task. Return the errors and the skipped checks."""
+    errors = []
+    skipped = []
+    for task_dir in aisdlc.find_tasks():
+        errors.extend(check_task(task_dir))
+    return errors, skipped
+
+
 def main():
     tasks = aisdlc.find_tasks()
     if not tasks:

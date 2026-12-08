@@ -27,9 +27,13 @@ def normalize(value):
 
 def check_task(task_dir):
     errors = []
+    skipped = []
     state = aisdlc.load_state(task_dir)
     if state is None:
-        return [f"{task_dir.name}: the file state.json is missing or invalid. The rule: the task holds a readable state.json"]
+        return (
+            [f"{task_dir.name}: the file state.json is missing or invalid. The rule: the task holds a readable state.json"],
+            [],
+        )
 
     phases = state.get("phases", {})
     for phase_name, file_names in aisdlc.ARTIFACTS.items():
@@ -39,6 +43,7 @@ def check_task(task_dir):
         if status == "skipped":
             continue
 
+        missing = []
         for file_name in file_names:
             path = aisdlc.artifact_path(task_dir, file_name)
             if status in ["pending", "queued", "blocked", "in_progress"]:
@@ -48,6 +53,7 @@ def check_task(task_dir):
                         f"The rule: a phase in progress holds a draft of its artifact"
                     )
                 if not path.is_file():
+                    missing.append(file_name)
                     continue
             elif not path.is_file():
                 errors.append(
@@ -107,7 +113,14 @@ def check_task(task_dir):
                         f"The rule: the file holds the sections {', '.join(required_sections)}"
                     )
 
-    return errors
+        if missing:
+            skipped.append(
+                aisdlc.skipped_check(
+                    phase_name, f"the file {', '.join(missing)} is missing"
+                )
+            )
+
+    return errors, skipped
 
 
 SUGGESTION_PATTERN = re.compile(
@@ -159,6 +172,19 @@ def check_sources(task_dir):
     return errors
 
 
+def check_all():
+    """Check every task. Return the errors and the skipped checks."""
+    errors = []
+    skipped = []
+    for task_dir in aisdlc.find_tasks():
+        task_errors, task_skipped = check_task(task_dir)
+        errors.extend(task_errors)
+        errors.extend(check_research_blindness(task_dir))
+        errors.extend(check_sources(task_dir))
+        skipped.extend(task_skipped)
+    return errors, skipped
+
+
 def main():
     tasks = aisdlc.find_tasks()
     if not tasks:
@@ -166,13 +192,19 @@ def main():
         return 0
 
     errors = []
+    skipped = []
     for task_dir in tasks:
-        errors.extend(check_task(task_dir))
+        task_errors, task_skipped = check_task(task_dir)
+        errors.extend(task_errors)
         errors.extend(check_research_blindness(task_dir))
         errors.extend(check_sources(task_dir))
+        skipped.extend(task_skipped)
 
     for error in errors:
         print(f"ERROR: {error}")
+
+    for record in skipped:
+        print(f"SKIPPED: {record['phase']} - {record['reason']}")
 
     if errors:
         print(f"validate-artifacts: FAILED ({len(errors)} errors)")
