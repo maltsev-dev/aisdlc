@@ -88,7 +88,8 @@ def check_graph(task_dir):
                 ],
                 skipped,
             )
-        skipped.append(aisdlc.skipped_check("plan", "the file 06-plan.md is missing"))
+        reason = "the file 06-plan.md is missing" if active else "the task holds no routing"
+        skipped.append(aisdlc.skipped_check("plan", reason))
         return errors, skipped
 
     text = plan_path.read_text(encoding="utf-8")

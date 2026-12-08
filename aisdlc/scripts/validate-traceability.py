@@ -69,10 +69,12 @@ def check_qa_chain(task_dir, state):
 
     qa_plan = read(task_dir, "04-qa-plan.md")
     if qa_plan is None:
-        if active:
-            skipped.append(
-                aisdlc.skipped_check("qa-plan", "the file 04-qa-plan.md is missing")
-            )
+        reason = (
+            "the file 04-qa-plan.md is missing"
+            if active
+            else "the task holds no routing"
+        )
+        skipped.append(aisdlc.skipped_check("qa-plan", reason))
         return errors, skipped
 
     qa_map = parse_qa_map(qa_plan)
@@ -115,13 +117,13 @@ def check_full_chain(task_dir, state):
 
     plan = read(task_dir, "06-plan.md")
     if plan is None:
-        if active:
-            skipped.append(aisdlc.skipped_check("plan", "the file 06-plan.md is missing"))
+        reason = "the file 06-plan.md is missing" if active else "the task holds no routing"
+        skipped.append(aisdlc.skipped_check("plan", reason))
         return errors, skipped
     enrich = read(task_dir, "00-enrich.md")
     if enrich is None:
-        if active:
-            skipped.append(aisdlc.skipped_check("enrich", "the file 00-enrich.md is missing"))
+        reason = "the file 00-enrich.md is missing" if active else "the task holds no routing"
+        skipped.append(aisdlc.skipped_check("enrich", reason))
         return errors, skipped
 
     requirements = aisdlc.ids_in(enrich, aisdlc.REQ_PATTERN)
