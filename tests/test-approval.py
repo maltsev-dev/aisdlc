@@ -79,6 +79,41 @@ def set_version_two(state, task_dir):
     state["phases"]["design"].pop("approval_request", None)
 
 
+def set_design_running(state):
+    """Put the task at the phase 'design'. The phase runs."""
+    state["current_phase"] = "design"
+    state["phases"]["design"]["status"] = "in_progress"
+    state["phases"]["design"]["approved_by"] = None
+
+
+def set_version_two_running(state, task_dir):
+    """Raise the state to the version 2. The phase 'design' runs and holds no request."""
+    set_version_two(state, task_dir)
+    set_design_running(state)
+
+
+def set_wrong_hash(state, task_dir):
+    """Raise the state to the version 2. The request of the design holds a wrong hash."""
+    set_version_two_running(state, task_dir)
+    state["phases"]["design"]["approval_request"] = {
+        "requested_at": "2026-01-01T00:00:00Z",
+        "artifact_hash": "0000000000000000",
+        "permission_mode": "default",
+        "script": "advance-state.py",
+    }
+
+
+def set_mode_without_user(state, task_dir):
+    """Raise the state to the version 2. The request of the design names a mode without a user."""
+    set_version_two_running(state, task_dir)
+    state["phases"]["design"]["approval_request"] = {
+        "requested_at": "2026-01-01T00:00:00Z",
+        "artifact_hash": aisdlc.content_hash(task_dir / "03-design.md"),
+        "permission_mode": "bypassPermissions",
+        "script": "advance-state.py",
+    }
+
+
 def check_missing_request():
     """Check TC-11. The validator of the state fails a phase that holds no request."""
     errors = []
@@ -269,6 +304,92 @@ def check_hash():
     return errors
 
 
+def check_refuse_without_request():
+    """Check TC-31. The script refuses the approval when the state holds no request."""
+    errors = []
+    temp, _ = build_task(set_version_two_running)
+    code, output = run_script(
+        ADVANCE, [TASK, "design", "approved", "--approved-by", "demo-user"], temp
+    )
+    shutil.rmtree(temp, ignore_errors=True)
+    if code != 1:
+        errors.append(
+            f"TC-31: the script returned the code {code}. The test expects the code 1. "
+            f"The output holds '{output.strip()}'"
+        )
+    if "holds no request" not in output:
+        errors.append(
+            f"TC-31: the script reported '{output.strip()}'. "
+            f"The test expects the report 'holds no request'"
+        )
+    return errors
+
+
+def check_refuse_wrong_hash():
+    """Check TC-32. The script refuses the approval when the hash of the request differs."""
+    errors = []
+    temp, _ = build_task(set_wrong_hash)
+    code, output = run_script(
+        ADVANCE, [TASK, "design", "approved", "--approved-by", "demo-user"], temp
+    )
+    shutil.rmtree(temp, ignore_errors=True)
+    if code != 1:
+        errors.append(
+            f"TC-32: the script returned the code {code}. The test expects the code 1. "
+            f"The output holds '{output.strip()}'"
+        )
+    if "differs from the hash" not in output:
+        errors.append(
+            f"TC-32: the script reported '{output.strip()}'. "
+            f"The test expects the report 'differs from the hash'"
+        )
+    return errors
+
+
+def check_refuse_mode():
+    """Check TC-33. The script refuses the approval when the mode of the request leaves no user."""
+    errors = []
+    temp, _ = build_task(set_mode_without_user)
+    code, output = run_script(
+        ADVANCE, [TASK, "design", "approved", "--approved-by", "demo-user"], temp
+    )
+    shutil.rmtree(temp, ignore_errors=True)
+    if code != 1:
+        errors.append(
+            f"TC-33: the script returned the code {code}. The test expects the code 1. "
+            f"The output holds '{output.strip()}'"
+        )
+    if "leaves no user" not in output:
+        errors.append(
+            f"TC-33: the script reported '{output.strip()}'. "
+            f"The test expects the report 'leaves no user'"
+        )
+    return errors
+
+
+def check_accept_request():
+    """Check TC-34. The script accepts the approval when the request matches the artifact."""
+    errors = []
+    temp, task_dir = build_task(set_version_two_running)
+    run_hook(temp, APPROVAL_COMMAND.format(task=TASK))
+    code, output = run_script(
+        ADVANCE, [TASK, "design", "approved", "--approved-by", "demo-user"], temp
+    )
+    state = read_state(task_dir)
+    shutil.rmtree(temp, ignore_errors=True)
+    if code != 0:
+        errors.append(
+            f"TC-34: the script returned the code {code}. The test expects the code 0. "
+            f"The output holds '{output.strip()}'"
+        )
+    phase = (state.get("phases") or {}).get("design") or {}
+    if not phase.get("content_hash"):
+        errors.append(
+            "TC-34: the state holds no content_hash of the artifact. The test expects the hash"
+        )
+    return errors
+
+
 def main():
     errors = []
     for check in [
@@ -280,6 +401,10 @@ def main():
         check_deny,
         check_request,
         check_hash,
+        check_refuse_without_request,
+        check_refuse_wrong_hash,
+        check_refuse_mode,
+        check_accept_request,
     ]:
         errors.extend(check())
 

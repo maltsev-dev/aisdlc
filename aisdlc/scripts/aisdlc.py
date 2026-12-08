@@ -494,12 +494,15 @@ def mode_leaves_no_user(mode):
 def artifact_of(task_dir, phase, record):
     """Return the path of the artifact of the phase.
 
-    The function returns an empty path when the phase holds no artifact.
+    The function prefers the artifact that the state names. It falls back to
+    the last artifact of the phase that exists. The last artifact is the main
+    artifact of the phase. The function returns None when the phase holds no
+    artifact.
     """
     names = []
     if isinstance(record, dict) and record.get("artifact"):
         names.append(record["artifact"])
-    names.extend(ARTIFACTS.get(phase, []))
+    names.extend(reversed(ARTIFACTS.get(phase, [])))
     for name in names:
         path = task_dir / name
         if path.is_file():
