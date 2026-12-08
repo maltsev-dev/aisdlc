@@ -250,6 +250,8 @@ def main():
     for task_dir in tasks:
         task_errors, task_skipped = check_task(task_dir, write)
         errors.extend(task_errors)
+        for record in task_skipped:
+            record["task"] = task_dir.name
         skipped.extend(task_skipped)
 
     for error in errors:

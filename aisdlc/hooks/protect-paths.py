@@ -345,30 +345,47 @@ def writes_protected(command, patterns, project_root):
     return any(pattern.search(normalized) for pattern in patterns)
 
 
+TASK_PATTERN = re.compile(r"\bTASK-[A-Za-z0-9._-]+")
+STATUS_PATTERN = re.compile(r"(?<![\w-])approved(?![\w-])")
+
+
 def approval_command(command):
     """Return the task and the phase of a command that writes an approval.
 
-    The function reads the command of the shell. It returns a pair of empty
-    strings when the command writes no approval.
+    The function reads the whole command of the shell. It finds the script of
+    the state by its name, the task by its id, and the status by the word
+    'approved'. The phase is the first phase that follows the id of the task.
+    The function returns a pair of empty strings when the command writes no
+    approval.
     """
-    for segment in SEGMENT_SPLIT.split(command or ""):
-        tokens = tokens_of(segment)
-        for index, token in enumerate(tokens):
-            if not token.strip("\"'").endswith("advance-state.py"):
-                continue
-            rest = [item.strip("\"'") for item in tokens[index + 1:index + 4]]
-            if len(rest) < 3:
-                continue
-            task, phase, status = rest
-            if status != "approved" and "--approved-by" not in tokens:
-                continue
-            if not task.startswith("TASK-"):
-                continue
-            return task, phase
-    return "", ""
+    text = command or ""
+    index = text.rfind("advance-state")
+    if index < 0:
+        return "", ""
+    tail = text[index:]
+    if not STATUS_PATTERN.search(tail) and "--approved-by" not in tail:
+        return "", ""
+    match = TASK_PATTERN.search(tail)
+    if not match:
+        return "", ""
+    task = match.group(0)
+    phase = ""
+    for token in tail[match.end():].split():
+        clean = token.strip("\"',;:()")
+        if clean in aisdlc.PHASES or clean == aisdlc.ROUTE:
+            phase = clean
+            break
+    return task, phase
 
 
-def record_approval(task_id, phase, mode):
+def command_hash(command):
+    """Return the hash of the command of the shell."""
+    import hashlib
+
+    return hashlib.sha256((command or "").encode("utf-8")).hexdigest()[:16]
+
+
+def record_approval(task_id, phase, mode, tool_use_id="", command=""):
     """Write the request of the approval into the state of the task.
 
     The function returns the request. It returns None when the task holds no
@@ -387,13 +404,77 @@ def record_approval(task_id, phase, mode):
             if not isinstance(record, dict):
                 return None
             path = aisdlc.artifact_of(task_dir, phase, record)
+            stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
             request = {
-                "requested_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "requested_at": stamp,
+                "phase": phase,
                 "artifact_hash": aisdlc.content_hash(path) if path else None,
                 "permission_mode": str(mode or "default"),
                 "script": "advance-state.py",
+                "tool_use_id": str(tool_use_id or ""),
+                "command_hash": command_hash(command),
+                "confirmed_at": "",
             }
             record["approval_request"] = request
+            state.setdefault("journal", []).append(
+                {
+                    "timestamp": stamp,
+                    "phase": phase,
+                    "from": record.get("status", "pending"),
+                    "to": record.get("status", "pending"),
+                    "actor": "hook",
+                    "reason": "The hook asked the user for the approval of the phase.",
+                    "evidence": [f"the hash of the artifact is '{request['artifact_hash']}'"],
+                }
+            )
+            store.write_state_atomic(state_path, state)
+    except (TimeoutError, OSError):
+        return None
+    return request
+
+
+def confirm_approval(command, data):
+    """Confirm the request of the approval when the call that was asked about ran.
+
+    The function returns the request. It returns None when no request waits
+    for this call.
+    """
+    task_id, phase = approval_command(command)
+    if not task_id or not phase:
+        return None
+    task_dir = aisdlc.TASKS_DIR / task_id
+    if not task_dir.is_dir():
+        return None
+    state_path = task_dir / "state.json"
+    tool_use_id = str(data.get("tool_use_id") or "")
+    try:
+        with store.task_lock(task_id):
+            state = aisdlc.load_state(task_dir)
+            if state is None:
+                return None
+            record = (state.get("phases") or {}).get(phase)
+            if not isinstance(record, dict):
+                return None
+            request = record.get("approval_request")
+            if not isinstance(request, dict):
+                return None
+            if request.get("confirmed_at"):
+                return request
+            if tool_use_id and request.get("tool_use_id") != tool_use_id:
+                return None
+            stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            request["confirmed_at"] = stamp
+            state.setdefault("journal", []).append(
+                {
+                    "timestamp": stamp,
+                    "phase": phase,
+                    "from": record.get("status", "pending"),
+                    "to": record.get("status", "pending"),
+                    "actor": "hook",
+                    "reason": "The user approved the phase. The command ran.",
+                    "evidence": [f"the hash of the artifact is '{request.get('artifact_hash')}'"],
+                }
+            )
             store.write_state_atomic(state_path, state)
     except (TimeoutError, OSError):
         return None
@@ -411,7 +492,7 @@ def permission_decision(decision, reason):
     }
 
 
-def approval_decision(command, mode):
+def approval_decision(command, mode, tool_use_id=""):
     """Return the answer of the hook for a command that writes an approval.
 
     The function returns None when the command writes no approval.
@@ -425,7 +506,13 @@ def approval_decision(command, mode):
             f"phase-gate: the command writes the approval of the phase '{phase}' of the task '{task_id}'. "
             f"The mode '{mode}' leaves no user to answer. The user must run the command.",
         )
-    request = record_approval(task_id, phase, mode)
+    if not phase:
+        return permission_decision(
+            "deny",
+            f"phase-gate: the command writes the approval of the task '{task_id}'. "
+            f"The hook cannot read the phase of the command. The user must run the command.",
+        )
+    request = record_approval(task_id, phase, mode, tool_use_id, command)
     if request is None:
         return permission_decision(
             "deny",
@@ -452,6 +539,11 @@ def main():
 
     tool = data.get("tool_name", "")
     tool_input = data.get("tool_input", {}) or {}
+    event = data.get("hook_event_name", "PreToolUse")
+
+    if tool in ["Bash", "PowerShell"] and event == "PostToolUse":
+        confirm_approval(tool_input.get("command", ""), data)
+        return 0
 
     if tool in ["Bash", "PowerShell"]:
         command = tool_input.get("command", "")
@@ -466,7 +558,9 @@ def main():
                 file=sys.stderr,
             )
             return 2
-        decision = approval_decision(command, data.get("permission_mode", "default"))
+        decision = approval_decision(
+            command, data.get("permission_mode", "default"), data.get("tool_use_id", "")
+        )
         if decision:
             print(json.dumps(decision))
         return 0

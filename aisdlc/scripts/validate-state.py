@@ -173,11 +173,18 @@ def check_task(task_dir):
                 continue
             if phase.get("status") != "approved":
                 continue
-            if not phase.get("approval_request"):
+            request = phase.get("approval_request")
+            if not request:
                 errors.append(
                     f"{task_dir.name}: the phase '{name}' has the status 'approved' and holds no request. "
                     f"The rule: a phase of the version {aisdlc.STATE_VERSION} with the status 'approved' "
                     f"holds the request of the approval"
+                )
+            elif not request.get("confirmed_at"):
+                errors.append(
+                    f"{task_dir.name}: the phase '{name}' has the status 'approved' and its request was "
+                    f"not confirmed. "
+                    f"The rule: the request of the approval is confirmed by the harness when the command runs"
                 )
 
     if current in aisdlc.PHASES and isinstance(phases, dict):

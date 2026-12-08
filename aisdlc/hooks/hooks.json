@@ -2,6 +2,17 @@
   "hooks": {
     "PostToolUse": [
       {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.sh\" protect-paths",
+            "shell": "bash",
+            "async": false
+          }
+        ]
+      },
+      {
         "matcher": "Edit|Write",
         "hooks": [
           {

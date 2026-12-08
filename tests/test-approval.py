@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the request of the approval and the gate of a phase.
 
-The script holds the cases TC-01 to TC-18 of the task TASK-003.
+The script holds the cases TC-24 to TC-40 of the task TASK-003.
 It builds the fixture task in a temporary directory.
 It runs the scripts of the plugin and the hook on the copy.
 It reads the exit code and the output of the scripts.
@@ -115,76 +115,78 @@ def set_mode_without_user(state, task_dir):
 
 
 def check_missing_request():
-    """Check TC-11. The validator of the state fails a phase that holds no request."""
+    """Check TC-29. The validator of the state fails a phase that holds no request."""
     errors = []
     temp, _ = build_task(set_version_two)
     code, output = run_script(STATE_VALIDATOR, [], temp)
     shutil.rmtree(temp, ignore_errors=True)
     if code == 0:
         errors.append(
-            "TC-11: the validator returned the code 0 for a phase of the version 2 "
+            "TC-29: the validator returned the code 0 for a phase of the version 2 "
             "that holds no request"
         )
     if "holds no request" not in output:
         errors.append(
-            f"TC-11: the validator reported '{output.strip()}'. "
+            f"TC-29: the validator reported '{output.strip()}'. "
             f"The test expects the report 'holds no request'"
         )
     return errors
 
 
 def check_old_state():
-    """Check TC-12. The validator of the state accepts a state of the version 1."""
+    """Check TC-30. The validator of the state accepts a state of the version 1."""
     errors = []
     temp, _ = build_task()
     code, output = run_script(STATE_VALIDATOR, [], temp)
     shutil.rmtree(temp, ignore_errors=True)
     if code != 0:
         errors.append(
-            f"TC-12: the validator returned the code {code} for a state of the version 1. "
+            f"TC-30: the validator returned the code {code} for a state of the version 1. "
             f"The test expects the code 0. The output holds '{output.strip()}'"
         )
     return errors
 
 
 def check_migration():
-    """Check TC-17. The script of the migration raises the state and the validators pass."""
+    """Check TC-35. The script of the migration raises the state and the validators pass."""
     errors = []
     temp, task_dir = build_task()
     code, output = run_script(MIGRATE, [TASK], temp)
     if code != 0:
         shutil.rmtree(temp, ignore_errors=True)
         errors.append(
-            f"TC-17: the migration returned the code {code}. The test expects the code 0. "
+            f"TC-35: the migration returned the code {code}. The test expects the code 0. "
             f"The output holds '{output.strip()}'"
         )
         return errors
     state = read_state(task_dir)
     if state.get("schema_version") != 2:
         errors.append(
-            f"TC-17: the state holds the version '{state.get('schema_version')}'. "
+            f"TC-35: the state holds the version '{state.get('schema_version')}'. "
             f"The test expects the version 2"
         )
     design = (state.get("phases") or {}).get("design") or {}
     if not design.get("approval_request"):
-        errors.append("TC-17: the phase 'design' holds no request after the migration")
+        errors.append("TC-35: the phase 'design' holds no request after the migration")
     code, output = run_script(STATE_VALIDATOR, [], temp)
     shutil.rmtree(temp, ignore_errors=True)
     if code != 0:
         errors.append(
-            f"TC-17: the validator returned the code {code} after the migration. "
+            f"TC-35: the validator returned the code {code} after the migration. "
             f"The test expects the code 0. The output holds '{output.strip()}'"
         )
     return errors
 
 
-def run_hook(temp, command, mode="default", tool="Bash"):
+def run_hook(temp, command, mode="default", tool="Bash", event="PreToolUse", tool_use_id="call-1"):
     """Run the hook with the command on stdin. Return the code and the output."""
     payload = {
         "tool_name": tool,
         "tool_input": {"command": command},
         "permission_mode": mode,
         "session_id": "test-session",
+        "hook_event_name": event,
+        "tool_use_id": tool_use_id,
     }
     environment = dict(os.environ)
     environment["CLAUDE_PROJECT_DIR"] = str(temp)
@@ -281,9 +283,22 @@ def check_request():
     if not request:
         errors.append("TC-27: the state holds no request of the approval. The test expects the request")
         return errors
-    for key in ["requested_at", "artifact_hash", "permission_mode", "script"]:
-        if not request.get(key):
+    for key in [
+        "requested_at",
+        "phase",
+        "artifact_hash",
+        "permission_mode",
+        "script",
+        "tool_use_id",
+        "command_hash",
+        "confirmed_at",
+    ]:
+        if key not in request:
             errors.append(f"TC-27: the request holds no '{key}'. The test expects the key '{key}'")
+    if request.get("confirmed_at"):
+        errors.append(
+            "TC-27: the request was confirmed before the call ran. The test expects an empty confirmation"
+        )
     return errors
 
 
@@ -408,6 +423,168 @@ def check_checks():
     return errors
 
 
+def check_indirect_command():
+    """Check TC-38. The hook asks the user for a command that hides the script."""
+    errors = []
+    temp, _ = build_task()
+    command = (
+        "python -c \"import runpy,sys; runpy.run_path('aisdlc/scripts/advance-state.py', "
+        "run_name='__main__')\" {task} design approved --approved-by demo-user"
+    )
+    code, output = run_hook(temp, command.format(task=TASK))
+    shutil.rmtree(temp, ignore_errors=True)
+    decision = decision_of(output)
+    if decision.get("permissionDecision") != "ask":
+        errors.append(
+            f"TC-38: the hook returned the decision '{decision.get('permissionDecision')}'. "
+            f"The test expects the decision 'ask'"
+        )
+    return errors
+
+
+def check_used_request():
+    """Check TC-39. The script refuses a request that the script already used."""
+    errors = []
+    temp, task_dir = build_task(set_version_two_running)
+    run_hook(temp, APPROVAL_COMMAND.format(task=TASK))
+    code, output = run_script(
+        ADVANCE, [TASK, "design", "approved", "--approved-by", "demo-user"], temp
+    )
+    code, output = run_script(
+        ADVANCE, [TASK, "design", "approved", "--approved-by", "demo-user"], temp
+    )
+    shutil.rmtree(temp, ignore_errors=True)
+    if code != 1:
+        errors.append(
+            f"TC-39: the script returned the code {code} for a used request. "
+            f"The test expects the code 1. The output holds '{output.strip()}'"
+        )
+    if "already used" not in output:
+        errors.append(
+            f"TC-39: the script reported '{output.strip()}'. "
+            f"The test expects the report 'already used'"
+        )
+    return errors
+
+
+def check_missing_artifact():
+    """Check TC-37. The script refuses the approval when the phase holds no artifact."""
+    errors = []
+    temp, task_dir = build_task(set_version_two_running)
+    path = task_dir / "03-design.md"
+    if path.is_file():
+        path.unlink()
+    run_hook(temp, APPROVAL_COMMAND.format(task=TASK))
+    code, output = run_script(
+        ADVANCE, [TASK, "design", "approved", "--approved-by", "demo-user"], temp
+    )
+    shutil.rmtree(temp, ignore_errors=True)
+    if code != 1:
+        errors.append(
+            f"TC-37: the script returned the code {code} for a phase that holds no artifact. "
+            f"The test expects the code 1. The output holds '{output.strip()}'"
+        )
+    if "holds no artifact" not in output:
+        errors.append(
+            f"TC-37: the script reported '{output.strip()}'. "
+            f"The test expects the report 'holds no artifact'"
+        )
+    return errors
+
+
+def check_journal():
+    """Check TC-40. The journal holds the trace of the request."""
+    errors = []
+    temp, task_dir = build_task()
+    run_hook(temp, APPROVAL_COMMAND.format(task=TASK))
+    state = read_state(task_dir)
+    shutil.rmtree(temp, ignore_errors=True)
+    entries = [
+        entry
+        for entry in (state.get("journal") or [])
+        if entry.get("actor") == "hook" and entry.get("phase") == "design"
+    ]
+    if not entries:
+        errors.append(
+            "TC-40: the journal holds no entry of the request. "
+            "The test expects the entry of the hook"
+        )
+    return errors
+
+
+def set_version_two_pending(state, task_dir):
+    """Raise the state to the version 2. The phases hold a request that no call confirmed."""
+    set_version_two(state, task_dir)
+    for name, phase in (state.get("phases") or {}).items():
+        if phase.get("status") != "approved":
+            continue
+        phase["approval_request"] = {
+            "requested_at": "2026-01-01T00:00:00Z",
+            "phase": name,
+            "artifact_hash": "0000000000000000",
+            "permission_mode": "default",
+            "script": "advance-state.py",
+            "tool_use_id": "call-1",
+            "command_hash": "0000000000000000",
+            "confirmed_at": "",
+        }
+
+
+def check_confirmation():
+    """Check TC-41. The hook confirms the request when the call that was asked about ran."""
+    errors = []
+    temp, task_dir = build_task()
+    run_hook(temp, APPROVAL_COMMAND.format(task=TASK), tool_use_id="call-9")
+    state = read_state(task_dir)
+    request = ((state.get("phases") or {}).get("design") or {}).get("approval_request") or {}
+    if request.get("confirmed_at"):
+        errors.append(
+            "TC-41: the request was confirmed before the call ran. The test expects an empty confirmation"
+        )
+    run_hook(
+        temp,
+        APPROVAL_COMMAND.format(task=TASK),
+        event="PostToolUse",
+        tool_use_id="call-9",
+    )
+    state = read_state(task_dir)
+    request = ((state.get("phases") or {}).get("design") or {}).get("approval_request") or {}
+    shutil.rmtree(temp, ignore_errors=True)
+    if not request.get("confirmed_at"):
+        errors.append(
+            "TC-41: the request holds no confirmation after the call ran. "
+            "The test expects the confirmation"
+        )
+    entries = [
+        entry
+        for entry in (state.get("journal") or [])
+        if entry.get("actor") == "hook" and entry.get("phase") == "design"
+    ]
+    if len(entries) < 2:
+        errors.append(
+            f"TC-41: the journal holds {len(entries)} entries of the hook. The test expects two"
+        )
+    return errors
+
+
+def check_unconfirmed_request():
+    """Check TC-42. The validator of the state fails an approval that no request confirms."""
+    errors = []
+    temp, _ = build_task(set_version_two_pending)
+    code, output = run_script(STATE_VALIDATOR, [], temp)
+    shutil.rmtree(temp, ignore_errors=True)
+    if code == 0:
+        errors.append(
+            "TC-42: the validator returned the code 0 for an approval that no request confirms"
+        )
+    if "not confirmed" not in output:
+        errors.append(
+            f"TC-42: the validator reported '{output.strip()}'. "
+            f"The test expects the report 'not confirmed'"
+        )
+    return errors
+
+
 def main():
     errors = []
     for check in [
@@ -424,6 +601,12 @@ def main():
         check_refuse_mode,
         check_accept_request,
         check_checks,
+        check_indirect_command,
+        check_used_request,
+        check_missing_artifact,
+        check_journal,
+        check_confirmation,
+        check_unconfirmed_request,
     ]:
         errors.extend(check())
 

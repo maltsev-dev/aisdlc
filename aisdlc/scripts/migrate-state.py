@@ -50,9 +50,14 @@ def main():
                 path = aisdlc.artifact_of(task_dir, name, phase)
                 phase["approval_request"] = {
                     "requested_at": stamp,
+                    "phase": name,
                     "artifact_hash": aisdlc.content_hash(path) if path else None,
-                    "permission_mode": "migrated",
+                    "permission_mode": aisdlc.MIGRATED_MODE,
                     "script": "migrate-state.py",
+                    "tool_use_id": "",
+                    "command_hash": "",
+                    "confirmed_at": stamp,
+                    "consumed_at": "",
                 }
             state["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
             store.write_state_atomic(state_path, state)

@@ -127,6 +127,9 @@
               "requested_at": {
                 "type": "string"
               },
+              "phase": {
+                "type": "string"
+              },
               "artifact_hash": {
                 "type": [
                   "string",
@@ -137,6 +140,18 @@
                 "type": "string"
               },
               "script": {
+                "type": "string"
+              },
+              "consumed_at": {
+                "type": "string"
+              },
+              "tool_use_id": {
+                "type": "string"
+              },
+              "command_hash": {
+                "type": "string"
+              },
+              "confirmed_at": {
                 "type": "string"
               }
             },

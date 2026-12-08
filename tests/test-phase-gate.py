@@ -465,6 +465,54 @@ def check_map_confirmed():
     return errors
 
 
+def check_missing_artifact():
+    """Check TC-19. The gate blocks when the artifact of a phase before it is missing."""
+    errors = []
+    blockers = blockers_for(set_plan_running, "plan", remove=["04-qa-plan.md"])
+    expected = "the file '04-qa-plan.md' of the phase 'qa-plan' is missing"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(
+            f"TC-19: the gate returned the blockers {blockers}. "
+            f"The test expects the blocker '{expected}'"
+        )
+    return errors
+
+
+def check_present_artifact():
+    """Check TC-20. The gate passes when the artifact of every phase before it exists."""
+    errors = []
+    blockers = blockers_for(set_plan_running, "plan")
+    if blockers:
+        errors.append(
+            f"TC-20: the gate returned the blockers {blockers}. The test expects no blocker"
+        )
+    return errors
+
+
+def check_skipped_check():
+    """Check TC-22. The gate blocks when a validator skipped the check of a phase before it."""
+    errors = []
+    blockers = blockers_for(set_qa_plan, "plan", remove=["04-qa-plan.md"])
+    expected = "the check of the phase 'qa-plan' did not run"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(
+            f"TC-22: the gate returned the blockers {blockers}. "
+            f"The test expects the blocker '{expected}'"
+        )
+    return errors
+
+
+def check_later_skip():
+    """Check TC-23. The gate passes when a validator skipped the check of a later phase."""
+    errors = []
+    blockers = blockers_for(set_plan_running, "plan", remove=["06-implement.md"])
+    if blockers:
+        errors.append(
+            f"TC-23: the gate returned the blockers {blockers}. The test expects no blocker"
+        )
+    return errors
+
+
 def main():
     global TEMP, PRISTINE
 
@@ -476,6 +524,10 @@ def main():
     errors = []
     for check in [
         check_allow,
+        check_missing_artifact,
+        check_present_artifact,
+        check_skipped_check,
+        check_later_skip,
         check_pending_predecessor,
         check_skipped_phase,
         check_failed_validator,

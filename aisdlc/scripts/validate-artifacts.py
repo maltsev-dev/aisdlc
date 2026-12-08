@@ -200,6 +200,8 @@ def main():
         errors.extend(task_errors)
         errors.extend(check_research_blindness(task_dir))
         errors.extend(check_sources(task_dir))
+        for record in task_skipped:
+            record["task"] = task_dir.name
         skipped.extend(task_skipped)
 
     for error in errors:

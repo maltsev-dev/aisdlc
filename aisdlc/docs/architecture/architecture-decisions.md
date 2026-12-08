@@ -156,9 +156,15 @@
 
 **Context:** The state of the status `approved` came from one command. The script `advance-state.py` refused the status only when the name of the approver was empty. The guard of the protected paths blocked a file whose content carried the word `approved`. It read the shell commands for their write targets, and a command that ran the script held none of them, so the guard let the command pass. An agent could write the status `approved` and the name of a person who never approved the phase.
 
-**Decision:** The hook of the protected paths reads the command of the tools `Bash` and `PowerShell`. When the command runs `advance-state.py` with the status `approved`, the hook writes the request of the approval into the state of the task and returns the decision `ask`. The request holds the phase, the time, the hash of the artifact, the permission mode, and the name of the script. The script refuses the status `approved` when the state holds no request, when the hash of the request differs from the hash of the artifact now, or when the mode of the request leaves no user. The hook returns the decision `deny` and writes no request in the modes `bypassPermissions` and `dontAsk`.
+**Decision:** The hook of the protected paths reads the command of the tools `Bash` and `PowerShell`. When the command runs `advance-state.py` with the status `approved`, the hook writes the request of the approval into the state of the task and returns the decision `ask`. The request holds the phase, the time, the hash of the artifact, the permission mode, the name of the script, the id of the call, the hash of the command, and the confirmation.
 
-**Consequences:** The framework cannot prove that the user said yes. It proves that the user was asked, with which artifact, and under which mode. The permission dialog of the harness does the asking. When the harness returns the reason to the agent instead of opening the dialog, the phase waits and the user runs the command in a terminal. The rule ARCH-005 stays: the user approves the gate configuration.
+The request is written before the user answers. The event `PostToolUse` of the harness fires after a tool call that ran. The hook registers itself on it. It confirms the request when the id of the call matches the id that the request holds. The rule of the state needs that confirmation: a phase of the version 2 with the status `approved` holds a request that a call confirmed.
+
+The script refuses the status `approved` when the state holds no request, when the request was already used, when the hash of the request differs from the hash of the artifact now, when the phase holds no artifact, or when the mode of the request leaves no user. The refusal holds for every version of the state.
+
+The hook returns the decision `deny` and writes no request in the modes `bypassPermissions` and `dontAsk`.
+
+**Consequences:** The framework cannot prove that the user said yes. It proves that the user was asked, with which artifact, and under which mode, and that the call that was asked about ran. The permission dialog of the harness does the asking. When the harness returns the reason to the agent instead of opening the dialog, the phase waits. The approval needs the harness: a command that runs outside the harness writes no request, and the script refuses the approval. The rule ARCH-005 stays: the user approves the gate configuration.
 
 ## ADR-0017: The state carries its version
 

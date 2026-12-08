@@ -37,7 +37,7 @@ The harness calls three hooks. The agent cannot skip them.
 | Path | Protection |
 |---|---|
 | `skills/`, `agents/`, `hooks/`, `scripts/`, `profiles/`, `schemas/` | The hook blocks the edit and the shell write. |
-| `docs/tasks/*/state.json` | The hook blocks the edit and the shell write. The script `advance-state.py` writes it. The hook writes the request of the approval into it. |
+| `docs/tasks/*/state.json` | The hook blocks the edit and the shell write. The script `advance-state.py` writes it. The hook writes the request of the approval and its confirmation into it. The hook runs as the harness, outside the control of the agent. |
 | `docs/tasks/*/04-qa-plan.md` | The hook blocks the edit and the shell write. |
 | `docs/tasks/*/traceability.md` | The hook blocks the edit and the shell write. |
 | `.claude/settings.json` | The hook blocks the edit. |

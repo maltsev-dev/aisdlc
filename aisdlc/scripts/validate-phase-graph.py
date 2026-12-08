@@ -188,6 +188,8 @@ def main():
         task_errors, task_skipped = check_graph(task_dir)
         errors.extend(task_errors)
         errors.extend(check_states(task_dir))
+        for record in task_skipped:
+            record["task"] = task_dir.name
         skipped.extend(task_skipped)
 
     for error in errors:

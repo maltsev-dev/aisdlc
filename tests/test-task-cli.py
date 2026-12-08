@@ -67,6 +67,40 @@ FIRST_TASK = fixture.TASK_ID
 CREATED = ""
 
 
+def run_the_hook(command, event):
+    """Run the hook of the protected paths with the command on stdin.
+
+    The function returns the exit code of the hook.
+    """
+    payload = json.dumps({
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+        "permission_mode": "default",
+        "hook_event_name": event,
+        "tool_use_id": "call-1",
+    })
+    result = subprocess.run(
+        [sys.executable, str(HOOKS / "protect-paths.py")],
+        input=payload,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=dict(os.environ),
+    )
+    return result.returncode
+
+
+def ask_the_user(command):
+    """Ask the user through the hook. The hook writes the request."""
+    return run_the_hook(command, "PreToolUse")
+
+
+def confirm_the_user(command):
+    """Confirm the request through the hook. The call that was asked about ran."""
+    return run_the_hook(command, "PostToolUse")
+
+
 def run_validator(name):
     """Run a validator script. Return the exit code."""
     spec = importlib.util.spec_from_file_location(name.replace("-", "_"), SCRIPTS / name)
@@ -215,6 +249,11 @@ def check_router_opens_the_gate():
             f"TC-11: the current phase is '{state.get('current_phase')}'. The test expects 'route'"
         )
 
+    command = (
+        f"python aisdlc/scripts/advance-state.py {CREATED} route approved "
+        f"--actor test --approved-by demo-user --arm-next"
+    )
+    ask_the_user(command)
     result = subprocess.run(
         [sys.executable, str(SCRIPTS / "advance-state.py"), CREATED, "route", "approved",
          "--actor", "test", "--approved-by", "demo-user", "--arm-next"],
@@ -223,6 +262,7 @@ def check_router_opens_the_gate():
     )
     if result.returncode != 0:
         return [f"TC-11: the script advance-state failed ({result.stderr.strip()})"]
+    confirm_the_user(command)
 
     state = json.loads(state_path.read_text(encoding="utf-8"))
     phases = state.get("routing", {}).get("phases", [])
@@ -308,6 +348,11 @@ def check_front_matter():
     state["phases"]["enrich"]["approved_by"] = None
     state_path.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
+    command = (
+        f"python aisdlc/scripts/advance-state.py {FIRST_TASK} enrich approved "
+        f"--actor test --approved-by demo-user"
+    )
+    ask_the_user(command)
     result = subprocess.run(
         [sys.executable, str(SCRIPTS / "advance-state.py"), FIRST_TASK, "enrich", "approved",
          "--actor", "test", "--approved-by", "demo-user"],
@@ -315,6 +360,7 @@ def check_front_matter():
     )
     if result.returncode != 0:
         return [f"TC-09: the script advance-state failed ({result.stderr.strip()})"]
+    confirm_the_user(command)
 
     meta = aisdlc.read_front_matter(aisdlc.TASKS_DIR / FIRST_TASK / "00-enrich.md")
     if meta.get("status") != "approved":

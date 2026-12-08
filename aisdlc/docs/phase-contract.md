@@ -32,7 +32,9 @@ A validator reports the checks that it skipped. Each skipped check names the pha
 
 The status `approved` is the act of the user. The hook of the protected paths reads the command of the tools `Bash` and `PowerShell`. When the command runs `advance-state.py` with the status `approved`, the hook writes the request of the approval into the state of the task and asks the user. The request holds the phase, the time, the hash of the artifact, the permission mode, and the name of the script.
 
-The script `advance-state.py` refuses the status `approved` when the state holds no request, when the hash of the request differs from the hash of the artifact now, or when the mode of the request leaves no user. The modes `bypassPermissions` and `dontAsk` leave no user. The hook denies the command in them.
+The hook registers itself on the event `PostToolUse` too. The event fires after a tool call that ran. The hook confirms the request when the id of the call matches the id that the request holds. A phase of the version 2 with the status `approved` needs that confirmation. The validator of the state fails the phase without it, and the gate of the next phase blocks.
+
+The script `advance-state.py` refuses the status `approved` when the state holds no request, when the request was already used, when the hash of the request differs from the hash of the artifact now, when the phase holds no artifact, or when the mode of the request leaves no user. The modes `bypassPermissions` and `dontAsk` leave no user. The hook denies the command in them.
 
 A task of the version 1 of the state keeps working. The command `migrate-state.py <TASK-ID>` raises the task to the version 2.
 

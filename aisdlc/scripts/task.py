@@ -189,6 +189,7 @@ def create_task(title=None, task_type=None, size=None):
 
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     state = {
+        "schema_version": aisdlc.STATE_VERSION,
         "task_id": task_id,
         "title": title,
         "status": "active",

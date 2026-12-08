@@ -169,6 +169,8 @@ def check_transition(task_id, target):
     failed, errors, skipped = run_all_validators()
     if failed:
         blockers.append(f"the validators failed: {', '.join(failed)}")
+        for error in errors[:5]:
+            blockers.append(error)
 
     for record in skipped:
         if record.get("task") != task_id:

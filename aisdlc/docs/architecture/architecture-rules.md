@@ -29,7 +29,7 @@ A rule that never fires within a quarter becomes a removal candidate. A fact tha
 | ARCH-007 | The agents read the architecture knowledge base before the change. | Judge | architecture owner | ADR-0008 |
 | ARCH-008 | The cleanup removes only the files that the branch of the task added. | Deterministic | framework owner | ADR-0013 |
 | ARCH-009 | A gate that could not check blocks the phase. | Deterministic | framework owner | ADR-0015 |
-| ARCH-010 | The status `approved` needs a request of the user. | Deterministic | framework owner | ADR-0016 |
+| ARCH-010 | The status `approved` needs a request that a call confirmed. | Deterministic | framework owner | ADR-0016 |
 
 ## Good and bad examples
 

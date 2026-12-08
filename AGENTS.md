@@ -147,7 +147,7 @@ The entry of a phase holds the status, the artifact, the inputs, the dependencie
 
 The state holds the key `schema_version`. The value 1 means the state before the request of the approval. The value 2 means the state that holds the request. The script `migrate-state.py <TASK-ID>` raises a task to the version 2.
 
-The script `advance-state.py` writes the file. The file sits in the protected paths. The agent never writes it by hand.
+The script `advance-state.py` writes the file. The hook of the protected paths writes the request of the approval into it. The file sits in the protected paths. The agent never writes it by hand.
 
 ## The identifiers and the traceability chain
 
@@ -270,7 +270,7 @@ Run the deterministic gates first. They are cheap and they never get tired.
 
 A check that could not run never passes. Every validator returns the errors and the skipped checks. The gate of a phase blocks when a validator skipped the check of a phase that runs before it.
 
-The status `approved` needs a request of the user. The hook of the protected paths writes the request into the state of the task and asks the user. The script that closes the phase refuses the status when the state holds no request, when the hash of the artifact in the request differs, or when the mode of the request leaves no user.
+The status `approved` needs a request that a call confirmed. The hook of the protected paths writes the request into the state of the task and asks the user. The event `PostToolUse` confirms the request when the call that the hook asked about ran. The script that closes the phase refuses the status when the state holds no request, when the request was already used, when the hash of the artifact in the request differs, when the phase holds no artifact, or when the mode of the request leaves no user.
 
 ## Context isolation
 

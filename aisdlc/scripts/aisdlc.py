@@ -478,7 +478,9 @@ def skipped_check(phase, reason):
     return {"phase": phase, "reason": reason}
 
 
-MODES_WITHOUT_USER = ["bypassPermissions", "dontAsk", "migrated"]
+MIGRATED_MODE = "migrated"
+
+MODES_WITHOUT_USER = ["bypassPermissions", "dontAsk", MIGRATED_MODE]
 
 
 def mode_leaves_no_user(mode):

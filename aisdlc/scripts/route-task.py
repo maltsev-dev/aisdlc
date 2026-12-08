@@ -109,6 +109,8 @@ def write_routing(task_dir, routing):
     state_path = task_dir / "state.json"
     state = json.loads(state_path.read_text(encoding="utf-8"))
     state["routing"] = routing
+    if aisdlc.schema_version(state) < aisdlc.STATE_VERSION:
+        state["schema_version"] = aisdlc.STATE_VERSION
     state["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     phases = state.setdefault("phases", {})

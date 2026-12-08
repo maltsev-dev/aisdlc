@@ -125,10 +125,14 @@ def approval_is_valid(task_dir, phase, record):
     request = record.get("approval_request") if isinstance(record, dict) else None
     if not request:
         return False, "the state holds no request of the approval"
+    if request.get("consumed_at"):
+        return False, "the request of the approval was already used"
     mode = request.get("permission_mode")
     if aisdlc.mode_leaves_no_user(mode):
         return False, f"the mode '{mode}' of the request leaves no user"
     path = aisdlc.artifact_of(task_dir, phase, record)
+    if aisdlc.ARTIFACTS.get(phase) and path is None:
+        return False, "the phase holds no artifact"
     current = aisdlc.content_hash(path) if path else None
     if request.get("artifact_hash") != current:
         return False, "the hash of the artifact in the request differs from the hash of the artifact now"
@@ -169,7 +173,7 @@ def main():
                 print("advance-state: the status needs --approved-by", file=sys.stderr)
                 return 2
 
-            if args.status == "approved" and aisdlc.schema_version(state) >= aisdlc.STATE_VERSION:
+            if args.status == "approved":
                 record = phases.get(args.phase) or {}
                 valid, reason = approval_is_valid(task_dir, args.phase, record)
                 if not valid:
@@ -245,6 +249,9 @@ def main():
                 path = aisdlc.artifact_of(task_dir, args.phase, phase)
                 if path:
                     phase["content_hash"] = aisdlc.content_hash(path)
+            request = phase.get("approval_request")
+            if args.status == "approved" and isinstance(request, dict):
+                request["consumed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
             if args.approved_by:
                 phase["approved_by"] = args.approved_by
                 phase["approved_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
