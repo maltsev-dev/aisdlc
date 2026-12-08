@@ -401,6 +401,7 @@ bash aisdlc/hooks/phase-gate.sh report                # the state of every task
 python aisdlc/scripts/phase-gate.py report             # the same report for the CI
 python aisdlc/scripts/route-task.py --text "<the request>" --task TASK-001 --write
 python aisdlc/scripts/advance-state.py TASK-001 design approved --actor <name> --approved-by <name> --arm-next
+python aisdlc/scripts/migrate-state.py TASK-001         # raise the state of the task to the version 2
 python aisdlc/scripts/reply.py TASK-001                # the two lines of the footer
 bash aisdlc/scripts/create-worktree.sh TASK-001       # the worktree on the branch task/TASK-001. The command calls the task CLI.
 python aisdlc/scripts/task.py list                    # the tasks and their sessions
