@@ -24,20 +24,28 @@ VALIDATORS = [
 
 
 def run_validator(name):
-    """Run a validator script. Return its exit code."""
+    """Run a validator script. Return its exit code, its errors, and its skipped checks."""
     spec = importlib.util.spec_from_file_location(name.replace("-", "_"), SCRIPTS / name)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.main()
+    if not hasattr(module, "check_all"):
+        return module.main(), [], []
+    errors, skipped = module.check_all()
+    return (1 if errors else 0), errors, skipped
 
 
 def run_all_validators():
-    """Run every validator. Return the list of the failed names."""
+    """Run every validator. Return the failed names, the errors, and the skipped checks."""
     failed = []
+    errors = []
+    skipped = []
     for name in VALIDATORS:
-        if run_validator(name) != 0:
+        code, more_errors, more_skipped = run_validator(name)
+        if code != 0:
             failed.append(name)
-    return failed
+        errors.extend(more_errors)
+        skipped.extend(more_skipped)
+    return failed, errors, skipped
 
 
 def git_blockers(task_id, target):
@@ -145,9 +153,33 @@ def check_transition(task_id, target):
             if meta.get("status") == "approved" and not returning:
                 blockers.append(f"the artifact '{file_name}' is already approved")
 
-    failed = run_all_validators()
+    previous_phases = aisdlc.predecessors(target, state)
+    for name in previous_phases:
+        if not aisdlc.artifact_must_exist(state, name):
+            continue
+        for file_name in aisdlc.ARTIFACTS.get(name, []):
+            path = aisdlc.artifact_path(task_dir, file_name)
+            if not path.is_file():
+                blockers.append(
+                    f"the file '{file_name}' of the phase '{name}' is missing. "
+                    f"The rule: the phase '{name}' runs before the phase '{target}'. "
+                    f"Its artifact must exist"
+                )
+
+    failed, errors, skipped = run_all_validators()
     if failed:
         blockers.append(f"the validators failed: {', '.join(failed)}")
+
+    for record in skipped:
+        if record.get("task") != task_id:
+            continue
+        if record["phase"] not in previous_phases:
+            continue
+        blockers.append(
+            f"the check of the phase '{record['phase']}' did not run. "
+            f"{record['reason']}. "
+            f"The rule: the phase '{record['phase']}' runs before the phase '{target}'"
+        )
 
     blockers.extend(git_blockers(task_id, target))
 

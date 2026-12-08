@@ -181,6 +181,8 @@ def check_all():
         errors.extend(task_errors)
         errors.extend(check_research_blindness(task_dir))
         errors.extend(check_sources(task_dir))
+        for record in task_skipped:
+            record["task"] = task_dir.name
         skipped.extend(task_skipped)
     return errors, skipped
 
@@ -204,7 +206,7 @@ def main():
         print(f"ERROR: {error}")
 
     for record in skipped:
-        print(f"SKIPPED: {record['phase']} - {record['reason']}")
+        print(f"SKIPPED: {record.get('task', '?')} {record['phase']} - {record['reason']}")
 
     if errors:
         print(f"validate-artifacts: FAILED ({len(errors)} errors)")

@@ -232,6 +232,8 @@ def check_all():
     for task_dir in aisdlc.find_tasks():
         task_errors, task_skipped = check_task(task_dir)
         errors.extend(task_errors)
+        for record in task_skipped:
+            record["task"] = task_dir.name
         skipped.extend(task_skipped)
     return errors, skipped
 
@@ -254,7 +256,7 @@ def main():
         print(f"ERROR: {error}")
 
     for record in skipped:
-        print(f"SKIPPED: {record['phase']} - {record['reason']}")
+        print(f"SKIPPED: {record.get('task', '?')} {record['phase']} - {record['reason']}")
 
     if errors:
         print(f"validate-traceability: FAILED ({len(errors)} errors)")

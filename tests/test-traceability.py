@@ -143,10 +143,10 @@ def check_skipped():
     temp, _ = build_task(drop_qa_file)
     code, output = run_validator(temp)
     shutil.rmtree(temp, ignore_errors=True)
-    if "SKIPPED: qa-plan" not in output:
+    if "qa-plan - the file 04-qa-plan.md is missing" not in output:
         errors.append(
             f"TC-21: the validator reported '{output.strip()}'. "
-            f"The test expects the line 'SKIPPED: qa-plan'"
+            f"The test expects the line 'SKIPPED: TASK-001 qa-plan - the file 04-qa-plan.md is missing'"
         )
     return errors
 

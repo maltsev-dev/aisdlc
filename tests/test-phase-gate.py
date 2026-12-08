@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the phase gate against the scenarios of the QA plan.
 
-The script holds the cases TC-01 to TC-06 and TC-11 to TC-14 of the fixture task.
+The script holds the cases TC-01 to TC-06, TC-11 to TC-14, and TC-19 to TC-23 of the fixture task.
 It copies the project to a temporary directory.
 It builds the fixture task there.
 It changes the state of the task for every case.
@@ -156,6 +156,26 @@ def set_verify_green(state):
     """Put the task at the phase 'verify'. The gate of the verify phase is green."""
     set_verify_red(state)
     state["phases"]["verify"]["status"] = "in_progress"
+
+
+def set_qa_plan(state):
+    """Put the task at the phase 'qa-plan'. The phase runs."""
+    state["current_phase"] = "qa-plan"
+    for name in aisdlc.PHASES:
+        state["phases"][name]["status"] = "pending"
+        state["phases"][name]["approved_by"] = None
+    for name in ["enrich", "research", "design"]:
+        state["phases"][name]["status"] = "approved"
+        state["phases"][name]["approved_by"] = "demo-user"
+    state["phases"]["qa-plan"]["status"] = "in_progress"
+
+
+def set_plan_running(state):
+    """Put the task at the phase 'plan'. The phase runs."""
+    set_qa_plan(state)
+    state["current_phase"] = "plan"
+    state["phases"]["qa-plan"]["status"] = "completed"
+    state["phases"]["plan"]["status"] = "in_progress"
 
 
 def blockers_for(changes, target, remove=(), damage=()):
@@ -477,7 +497,7 @@ def main():
         print(f"test-phase-gate: FAILED ({len(errors)} errors)")
         return 1
 
-    print("test-phase-gate: OK (10 cases)")
+    print("test-phase-gate: OK (14 cases)")
     return 0
 
 
