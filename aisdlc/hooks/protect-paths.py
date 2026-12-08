@@ -423,6 +423,8 @@ def record_approval(task_id, phase, mode, tool_use_id="", command=""):
                     "from": record.get("status", "pending"),
                     "to": record.get("status", "pending"),
                     "actor": "hook",
+                    "event": "approval_requested",
+                    "tool_use_id": request["tool_use_id"],
                     "reason": "The hook asked the user for the approval of the phase.",
                     "evidence": [f"the hash of the artifact is '{request['artifact_hash']}'"],
                 }
@@ -471,6 +473,8 @@ def confirm_approval(command, data):
                     "from": record.get("status", "pending"),
                     "to": record.get("status", "pending"),
                     "actor": "hook",
+                    "event": "approval_confirmed",
+                    "tool_use_id": request.get("tool_use_id", ""),
                     "reason": "The user approved the phase. The command ran.",
                     "evidence": [f"the hash of the artifact is '{request.get('artifact_hash')}'"],
                 }

@@ -12,13 +12,13 @@ Usage:
 import argparse
 import json
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aisdlc  # noqa: E402
 import cleanup  # noqa: E402
 import store  # noqa: E402
+import transition  # noqa: E402
 import worktree as worktree_store  # noqa: E402
 
 
@@ -65,39 +65,6 @@ def sync_artifacts(task_dir, phase, status, approved_by):
         update_front_matter(task_dir / file_name, front_status, approved_by)
 
 
-def journal_entry(phase, previous, status, actor, notes):
-    """Return the journal entry of a transition."""
-    return {
-        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "phase": phase,
-        "from": previous,
-        "to": status,
-        "actor": actor,
-        "reason": notes or "The phase moved.",
-        "evidence": [],
-    }
-
-
-def arm_next_phase(state, phase, actor):
-    """Mark the phase after the phase as queued. The phase waits for its trigger.
-
-    The function returns the name of the armed phase. It returns an empty string
-    when the phase is the last one of the routing.
-    """
-    target = aisdlc.next_phase(phase, state)
-    if not target:
-        return ""
-    phases = state.setdefault("phases", {})
-    entry = phases.setdefault(target, {"artifact": None, "inputs": [], "depends_on": []})
-    previous = entry.get("status", "pending")
-    entry["status"] = "queued"
-    state["current_phase"] = target
-    state.setdefault("journal", []).append(
-        journal_entry(target, previous, "queued", actor, "The phase waits for its trigger.")
-    )
-    return target
-
-
 def commit_is_valid(task_id, commit):
     """Return True when the branch of the task holds the commit.
 
@@ -113,30 +80,6 @@ def commit_is_valid(task_id, commit):
     if not worktree_store.commit_exists(root, commit):
         return False
     return worktree_store.contains(root, branch, commit)
-
-
-def approval_is_valid(task_dir, phase, record):
-    """Return True when the request of the approval backs the status 'approved'.
-
-    The function returns False and the reason when the state holds no request,
-    when the mode of the request leaves no user, or when the hash of the
-    artifact in the request differs from the hash of the artifact now.
-    """
-    request = record.get("approval_request") if isinstance(record, dict) else None
-    if not request:
-        return False, "the state holds no request of the approval"
-    if request.get("consumed_at"):
-        return False, "the request of the approval was already used"
-    mode = request.get("permission_mode")
-    if aisdlc.mode_leaves_no_user(mode):
-        return False, f"the mode '{mode}' of the request leaves no user"
-    path = aisdlc.artifact_of(task_dir, phase, record)
-    if aisdlc.ARTIFACTS.get(phase) and path is None:
-        return False, "the phase holds no artifact"
-    current = aisdlc.content_hash(path) if path else None
-    if request.get("artifact_hash") != current:
-        return False, "the hash of the artifact in the request differs from the hash of the artifact now"
-    return True, ""
 
 
 def main():
@@ -172,18 +115,6 @@ def main():
             if args.status == "approved" and not args.approved_by:
                 print("advance-state: the status needs --approved-by", file=sys.stderr)
                 return 2
-
-            if args.status == "approved":
-                record = phases.get(args.phase) or {}
-                valid, reason = approval_is_valid(task_dir, args.phase, record)
-                if not valid:
-                    print(
-                        f"advance-state: the phase '{args.phase}' cannot hold the status 'approved'. "
-                        f"{reason}. "
-                        f"The rule: the hook asks the user and writes the request of the approval",
-                        file=sys.stderr,
-                    )
-                    return 1
 
             if args.phase == aisdlc.ROUTE and args.status in ["approved", "completed"]:
                 if not aisdlc.routed_phases(state):
@@ -238,47 +169,40 @@ def main():
                     )
                     return 1
 
-            phase = phases.setdefault(args.phase, {"artifact": None, "inputs": [], "depends_on": []})
-            previous_status = phase.get("status", "pending")
-            phase["status"] = args.status
-            attempts = int(phase.get("attempts", 0) or 0)
-            if args.status == "review_required":
-                attempts += 1
-            phase["attempts"] = attempts
-            if args.status in aisdlc.TERMINAL_STATUSES:
-                path = aisdlc.artifact_of(task_dir, args.phase, phase)
-                if path:
-                    phase["content_hash"] = aisdlc.content_hash(path)
-            request = phase.get("approval_request")
-            if args.status == "approved" and isinstance(request, dict):
-                request["consumed_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-            if args.approved_by:
-                phase["approved_by"] = args.approved_by
-                phase["approved_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-            if args.commit:
-                phase["commit"] = args.commit
-            if args.notes:
-                phase["notes"] = args.notes
-
-            state["current_phase"] = args.phase
-            state["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-
-            order = aisdlc.active_phases(state)
-            if args.status in ["approved", "completed"] and order and order[-1] == args.phase:
-                state["status"] = "completed"
-
-            state.setdefault("journal", []).append(
-                journal_entry(args.phase, previous_status, args.status, args.actor, args.notes)
+            changed, reason = transition.apply_phase_status(
+                state,
+                task_dir,
+                args.phase,
+                args.status,
+                actor=args.actor,
+                notes=args.notes,
+                approved_by=args.approved_by,
+                commit=args.commit,
             )
+            if not changed:
+                print(
+                    f"advance-state: the phase '{args.phase}' cannot hold the status '{args.status}'. "
+                    f"{reason}. "
+                    f"The rule: the hook asks the user and writes the request of the approval",
+                    file=sys.stderr,
+                )
+                return 1
 
             armed = ""
             if args.arm_next:
-                armed = arm_next_phase(state, args.phase, args.actor)
+                armed = transition.arm_next_phase(state, task_dir, args.phase, args.actor)
 
             store.write_state_atomic(state_path, state)
-            sync_artifacts(task_dir, args.phase, args.status, phase.get("approved_by"))
+            sync_artifacts(task_dir, args.phase, args.status, state["phases"][args.phase].get("approved_by"))
     except TimeoutError as exc:
         print(f"advance-state: the task is locked ({exc})", file=sys.stderr)
+        return 1
+    except transition.ApprovalError as exc:
+        print(
+            f"advance-state: the state breaks the rule of the approval ({exc}). "
+            f"The rule: the hook asks the user and writes the request of the approval",
+            file=sys.stderr,
+        )
         return 1
 
     print(f"advance-state: the task '{args.task_id}' is in the phase '{args.phase}' with the status '{args.status}'")

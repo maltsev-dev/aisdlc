@@ -68,6 +68,88 @@ def check_routing(task_dir, routing, phases):
     return errors
 
 
+def has_transition(journal, phase, status):
+    """Return True when the journal holds a transition to the status of the phase."""
+    for entry in journal:
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("phase") == phase and entry.get("to") == status:
+            return True
+    return False
+
+
+def has_confirmation(journal, phase, tool_use_id):
+    """Return True when the journal holds the confirmation of the hook for the call.
+
+    The confirmation names the id of the call that the hook asked about. The
+    function returns False when the id is empty, because a request without an
+    id names no call.
+    """
+    if not tool_use_id:
+        return False
+    for entry in journal:
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("phase") != phase:
+            continue
+        if entry.get("event") != "approval_confirmed":
+            continue
+        if entry.get("tool_use_id") == tool_use_id:
+            return True
+    return False
+
+
+def check_approvals(task_dir, state, phases, journal):
+    """Check the approvals of the task against the journal of the hook.
+
+    Every phase that holds the status 'approved' must hold a transition in the
+    journal. A phase of the version 2 must hold a request of the approval. The
+    journal must hold the confirmation of the hook with the id of the call that
+    the request holds. A direct write of the state file cannot add that record
+    without leaving a trace, so the check of the pipeline catches it.
+    """
+    errors = []
+    version = aisdlc.schema_version(state)
+    for name, record in phases.items():
+        if not isinstance(record, dict):
+            continue
+        if record.get("status") != "approved":
+            continue
+        if not has_transition(journal, name, "approved"):
+            errors.append(
+                f"{task_dir.name}: the phase '{name}' has the status 'approved' and the journal "
+                f"holds no transition to it. "
+                f"The rule: the journal records every transition of the task"
+            )
+        request = record.get("approval_request")
+        if not request:
+            if version >= aisdlc.STATE_VERSION:
+                errors.append(
+                    f"{task_dir.name}: the phase '{name}' has the status 'approved' and holds no request. "
+                    f"The rule: a phase of the version {aisdlc.STATE_VERSION} with the status 'approved' "
+                    f"holds the request of the approval"
+                )
+            continue
+        if request.get("permission_mode") == aisdlc.MIGRATED_MODE:
+            continue
+        if not request.get("confirmed_at"):
+            errors.append(
+                f"{task_dir.name}: the phase '{name}' has the status 'approved' and its request was "
+                f"not confirmed. "
+                f"The rule: the request of the approval is confirmed by the harness when the command runs"
+            )
+            continue
+        if version < aisdlc.STATE_VERSION:
+            continue
+        if not has_confirmation(journal, name, request.get("tool_use_id")):
+            errors.append(
+                f"{task_dir.name}: the phase '{name}' has the status 'approved' and the journal holds "
+                f"no confirmation of the hook for the call '{request.get('tool_use_id')}'. "
+                f"The rule: the hook writes the confirmation when the call that it asked about ran"
+            )
+    return errors
+
+
 def check_task(task_dir):
     errors = []
     state_path = task_dir / "state.json"
@@ -166,27 +248,6 @@ def check_task(task_dir):
                 f"The rule: an approved phase names the person who approved it"
             )
 
-    version = aisdlc.schema_version(state)
-    if version >= aisdlc.STATE_VERSION:
-        for name, phase in phases.items():
-            if not isinstance(phase, dict):
-                continue
-            if phase.get("status") != "approved":
-                continue
-            request = phase.get("approval_request")
-            if not request:
-                errors.append(
-                    f"{task_dir.name}: the phase '{name}' has the status 'approved' and holds no request. "
-                    f"The rule: a phase of the version {aisdlc.STATE_VERSION} with the status 'approved' "
-                    f"holds the request of the approval"
-                )
-            elif not request.get("confirmed_at"):
-                errors.append(
-                    f"{task_dir.name}: the phase '{name}' has the status 'approved' and its request was "
-                    f"not confirmed. "
-                    f"The rule: the request of the approval is confirmed by the harness when the command runs"
-                )
-
     if current in aisdlc.PHASES and isinstance(phases, dict):
         current_status = phases.get(current, {}).get("status")
         if current_status in ["blocked", "skipped"]:
@@ -213,6 +274,7 @@ def check_task(task_dir):
                         f"{task_dir.name}: a journal entry lacks the key '{key}'. "
                         f"The rule: a journal entry holds the keys timestamp, phase, from, to, and actor"
                     )
+        errors.extend(check_approvals(task_dir, state, phases, journal))
 
     return errors
 

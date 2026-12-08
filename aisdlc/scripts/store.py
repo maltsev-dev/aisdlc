@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import aisdlc
+import transition
 
 LOCK_DIR = aisdlc.ROOT / ".claude" / "aisdlc" / "locks"
 LOCK_TIMEOUT = 10.0
@@ -76,5 +77,11 @@ def write_text_atomic(path, text):
 
 
 def write_state_atomic(state_path, state):
-    """Write the state file. The write replaces the old file in one step."""
+    """Write the state file. The write replaces the old file in one step.
+
+    The function refuses a state that breaks the rule of the approval. The rule
+    sits in the module `state`, so a path that writes the state without the
+    script `advance-state.py` cannot skip it.
+    """
+    transition.write_state(state_path, state)
     write_text_atomic(state_path, json.dumps(state, indent=2, ensure_ascii=False) + "\n")

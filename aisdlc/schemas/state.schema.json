@@ -237,6 +237,12 @@
           "actor": {
             "type": "string"
           },
+          "event": {
+            "type": "string"
+          },
+          "tool_use_id": {
+            "type": "string"
+          },
           "reason": {
             "type": "string"
           },
