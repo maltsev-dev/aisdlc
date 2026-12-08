@@ -23,6 +23,10 @@ PLUGIN_ROOT = REPO_ROOT / "aisdlc"
 SCRIPTS = PLUGIN_ROOT / "scripts"
 HOOKS = PLUGIN_ROOT / "hooks"
 
+import runner  # noqa: E402
+
+CASES = 5
+
 TEMP = Path(tempfile.mkdtemp(prefix="aisdlc-test-"))
 SKIP_NAMES = {".git", ".worktrees", "__pycache__"}
 SKIP_PATHS = {".claude/aisdlc", ".claude/aisdlc-dev-mode", "docs/tasks"}
@@ -197,27 +201,19 @@ def check_footer_of_new_task():
 def main():
     fixture.build(TEMP, TASK)
 
-    errors = []
-    for check in [
-        check_handover,
-        check_footer_of_armed_phase,
-        check_trigger,
-        check_footer_of_running_phase,
-        check_footer_of_new_task,
-    ]:
-        errors.extend(check())
-
+    code = runner.run(
+        "test-reply",
+        [
+            check_handover,
+            check_footer_of_armed_phase,
+            check_trigger,
+            check_footer_of_running_phase,
+            check_footer_of_new_task,
+        ],
+        CASES,
+    )
     shutil.rmtree(TEMP, ignore_errors=True)
-
-    for error in errors:
-        print(f"ERROR: {error}")
-
-    if errors:
-        print("test-reply: FAILED ({len(errors)} errors)")
-        return 1
-
-    print("test-reply: OK (5 cases)")
-    return 0
+    return code
 
 
 if __name__ == "__main__":

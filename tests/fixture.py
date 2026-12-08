@@ -368,6 +368,50 @@ def build_state(task_id):
     }
 
 
+def migrated_requests(state, task_dir, skip=None):
+    """Give every approved phase of the state a request of the migration.
+
+    The function mirrors the script `migrate-state.py`. The phases of the list
+    `skip` hold no request. The function changes the state and returns it.
+    """
+    stamp = "2026-01-01T00:00:00Z"
+    for name, phase in (state.get("phases") or {}).items():
+        if not isinstance(phase, dict):
+            continue
+        if phase.get("status") != "approved":
+            continue
+        if name in (skip or []):
+            continue
+        artifact = aisdlc.artifact_of(Path(task_dir), name, phase)
+        phase["approval_request"] = {
+            "requested_at": stamp,
+            "phase": name,
+            "artifact_hash": aisdlc.content_hash(artifact) if artifact else None,
+            "permission_mode": aisdlc.MIGRATED_MODE,
+            "script": "migrate-state.py",
+            "tool_use_id": "",
+            "command_hash": "",
+            "confirmed_at": stamp,
+            "consumed_at": "",
+        }
+    return state
+
+
+def raise_to_version_two(task_dir, skip=None):
+    """Raise the state of the fixture task to the version 2.
+
+    The function gives every approved phase a request of the migration. The
+    phases of the list `skip` hold no request. The function writes the state
+    file.
+    """
+    path = Path(task_dir) / "state.json"
+    state = json.loads(path.read_text(encoding="utf-8"))
+    state["schema_version"] = aisdlc.STATE_VERSION
+    migrated_requests(state, task_dir, skip)
+    path.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return state
+
+
 def write_domain_map(root, text=None):
     """Write the map of the paths into the project. Return the path of the file."""
     path = Path(root) / aisdlc.DOMAIN_MAP_PATH

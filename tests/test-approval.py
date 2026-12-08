@@ -31,8 +31,11 @@ sys.path.insert(0, str(TESTS))
 sys.path.insert(0, str(SCRIPTS))
 import aisdlc  # noqa: E402
 import fixture  # noqa: E402
+import runner  # noqa: E402
 
 TASK = fixture.TASK_ID
+
+CASES = 19
 
 APPROVAL_COMMAND = "python aisdlc/scripts/advance-state.py {task} design approved --approved-by demo-user"
 PLAIN_COMMAND = "python aisdlc/scripts/advance-state.py {task} design completed --actor agent"
@@ -76,6 +79,7 @@ def read_state(task_dir):
 def set_version_two(state, task_dir):
     """Raise the state to the version 2. The phase 'design' holds no request."""
     state["schema_version"] = 2
+    fixture.migrated_requests(state, task_dir, skip=["design"])
     state["phases"]["design"].pop("approval_request", None)
 
 
@@ -586,39 +590,32 @@ def check_unconfirmed_request():
 
 
 def main():
-    errors = []
-    for check in [
-        check_missing_request,
-        check_old_state,
-        check_migration,
-        check_ask,
-        check_no_decision,
-        check_deny,
-        check_request,
-        check_hash,
-        check_refuse_without_request,
-        check_refuse_wrong_hash,
-        check_refuse_mode,
-        check_accept_request,
-        check_checks,
-        check_indirect_command,
-        check_used_request,
-        check_missing_artifact,
-        check_journal,
-        check_confirmation,
-        check_unconfirmed_request,
-    ]:
-        errors.extend(check())
-
-    for error in errors:
-        print(f"ERROR: {error}")
-
-    if errors:
-        print("test-approval: FAILED")
-        return 1
-
-    print("test-approval: OK")
-    return 0
+    code = runner.run(
+        "test-approval",
+        [
+            check_missing_request,
+            check_old_state,
+            check_migration,
+            check_ask,
+            check_no_decision,
+            check_deny,
+            check_request,
+            check_hash,
+            check_refuse_without_request,
+            check_refuse_wrong_hash,
+            check_refuse_mode,
+            check_accept_request,
+            check_checks,
+            check_indirect_command,
+            check_used_request,
+            check_missing_artifact,
+            check_journal,
+            check_confirmation,
+            check_unconfirmed_request,
+        ],
+        CASES,
+    )
+    return code
 
 
 if __name__ == "__main__":

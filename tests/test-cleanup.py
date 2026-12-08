@@ -23,6 +23,10 @@ REPO_ROOT = TESTS.parent
 PLUGIN_ROOT = REPO_ROOT / "aisdlc"
 SCRIPTS = PLUGIN_ROOT / "scripts"
 
+import runner  # noqa: E402
+
+CASES = 11
+
 TEMP = Path(tempfile.mkdtemp(prefix="aisdlc-cleanup-test-"))
 FIRST = "TASK-001"
 SECOND = "TASK-002"
@@ -306,33 +310,25 @@ def check_gate_blocks_and_passes():
 
 
 def main():
-    errors = []
-    for check in [
-        check_names_junk,
-        check_ignores_declared,
-        check_ignores_other_task,
-        check_removes_and_commits,
-        check_restores_after_regression,
-        check_trace_removes_check_files,
-        check_trace_reports_undeclared,
-        check_leaves_root_alone,
-        check_refuses_without_worktree,
-        check_other_task_untouched,
-        check_gate_blocks_and_passes,
-    ]:
-        errors.extend(check())
-
+    code = runner.run(
+        "test-cleanup",
+        [
+            check_names_junk,
+            check_ignores_declared,
+            check_ignores_other_task,
+            check_removes_and_commits,
+            check_restores_after_regression,
+            check_trace_removes_check_files,
+            check_trace_reports_undeclared,
+            check_leaves_root_alone,
+            check_refuses_without_worktree,
+            check_other_task_untouched,
+            check_gate_blocks_and_passes,
+        ],
+        CASES,
+    )
     shutil.rmtree(TEMP, ignore_errors=True)
-
-    for error in errors:
-        print(f"ERROR: {error}")
-
-    if errors:
-        print(f"test-cleanup: FAILED ({len(errors)} errors)")
-        return 1
-
-    print("test-cleanup: OK (12 cases)")
-    return 0
+    return code
 
 
 if __name__ == "__main__":

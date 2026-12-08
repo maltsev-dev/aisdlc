@@ -24,6 +24,10 @@ PLUGIN_ROOT = REPO_ROOT / "aisdlc"
 SCRIPTS = PLUGIN_ROOT / "scripts"
 HOOKS = PLUGIN_ROOT / "hooks"
 
+import runner  # noqa: E402
+
+CASES = 19
+
 TEMP = Path(tempfile.mkdtemp(prefix="aisdlc-test-"))
 SKIP_NAMES = {".git", ".worktrees", "__pycache__"}
 SKIP_PATHS = {".claude/aisdlc", ".claude/aisdlc-dev-mode", "docs/tasks"}
@@ -800,41 +804,34 @@ def check_init_keeps_the_behaviour():
 def main():
     fixture.build(TEMP, FIRST_TASK)
 
-    errors = []
-    for check in [
-        check_binding,
-        check_resolution,
-        check_new_task,
-        check_gate_with_two_tasks,
-        check_router_opens_the_gate,
-        check_skill_gate,
-        check_use,
-        check_lock,
-        check_list,
-        check_front_matter,
-        check_project_root,
-        check_worktree,
-        check_sync,
-        check_prepare,
-        check_prepare_conflict,
-        check_gate_blocks_the_stale_branch,
-        check_commit_belongs_to_the_branch,
-        check_prepare_project,
-        check_init_keeps_the_behaviour,
-    ]:
-        errors.extend(check())
+    code = runner.run(
+        "test-task-cli",
+        [
+            check_binding,
+            check_resolution,
+            check_new_task,
+            check_gate_with_two_tasks,
+            check_router_opens_the_gate,
+            check_skill_gate,
+            check_use,
+            check_lock,
+            check_list,
+            check_front_matter,
+            check_project_root,
+            check_worktree,
+            check_sync,
+            check_prepare,
+            check_prepare_conflict,
+            check_gate_blocks_the_stale_branch,
+            check_commit_belongs_to_the_branch,
+            check_prepare_project,
+            check_init_keeps_the_behaviour,
+        ],
+        CASES,
+    )
 
     shutil.rmtree(TEMP, ignore_errors=True)
-
-    for error in errors:
-        print(f"ERROR: {error}")
-
-    if errors:
-        print(f"test-task-cli: FAILED ({len(errors)} errors)")
-        return 1
-
-    print("test-task-cli: OK (19 cases)")
-    return 0
+    return code
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ SCRIPTS = PLUGIN_ROOT / "scripts"
 
 sys.path.insert(0, str(SCRIPTS))
 import aisdlc  # noqa: E402
+import runner  # noqa: E402
 import importlib.util  # noqa: E402
 
 ROUTER = SCRIPTS / "route-task.py"
@@ -18,6 +19,8 @@ router = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(router)
 
 PROFILES = router.load_profiles()
+
+CHECKS = 4
 
 CASES = [
     ("fix the crash in the login form", "bugfix", "medium", "research"),
@@ -84,19 +87,17 @@ def check_specialization():
 
 
 def main():
-    errors = []
-    for check in [check_type, check_phases, check_size, check_specialization]:
-        errors.extend(check())
-
-    for error in errors:
-        print(f"ERROR: {error}")
-
-    if errors:
-        print(f"test-router: FAILED ({len(errors)} errors)")
-        return 1
-
-    print(f"test-router: OK ({len(CASES)} cases)")
-    return 0
+    code = runner.run(
+        "test-router",
+        [
+            check_type,
+            check_phases,
+            check_size,
+            check_specialization,
+        ],
+        CHECKS,
+    )
+    return code
 
 
 if __name__ == "__main__":

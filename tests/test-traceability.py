@@ -24,8 +24,11 @@ VALIDATOR = SCRIPTS / "validate-traceability.py"
 
 sys.path.insert(0, str(TESTS))
 import fixture  # noqa: E402
+import runner  # noqa: E402
 
 TASK = fixture.TASK_ID
+
+CASES = 4
 
 
 def build_task(changes=None):
@@ -152,19 +155,17 @@ def check_skipped():
 
 
 def main():
-    errors = []
-    for check in [check_no_qa_plan, check_requirement_without_qa_plan, check_qa_plan_coverage, check_skipped]:
-        errors.extend(check())
-
-    for error in errors:
-        print(f"ERROR: {error}")
-
-    if errors:
-        print("test-traceability: FAILED (4 cases)")
-        return 1
-
-    print("test-traceability: OK (4 cases)")
-    return 0
+    code = runner.run(
+        "test-traceability",
+        [
+            check_no_qa_plan,
+            check_requirement_without_qa_plan,
+            check_qa_plan_coverage,
+            check_skipped,
+        ],
+        CASES,
+    )
+    return code
 
 
 if __name__ == "__main__":

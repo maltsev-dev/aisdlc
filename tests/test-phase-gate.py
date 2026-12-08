@@ -31,8 +31,11 @@ sys.path.insert(0, str(TESTS))
 sys.path.insert(0, str(SCRIPTS))
 import aisdlc  # noqa: E402
 import fixture  # noqa: E402
+import runner  # noqa: E402
 
 TASK = fixture.TASK_ID
+
+CASES = 14
 
 spec = importlib.util.spec_from_file_location("phase_gate", SCRIPTS / "phase-gate.py")
 gate = importlib.util.module_from_spec(spec)
@@ -521,36 +524,29 @@ def main():
     TEMP = temp
     PRISTINE = pristine
 
-    errors = []
-    for check in [
-        check_allow,
-        check_missing_artifact,
-        check_present_artifact,
-        check_skipped_check,
-        check_later_skip,
-        check_pending_predecessor,
-        check_skipped_phase,
-        check_failed_validator,
-        check_return,
-        check_protection,
-        check_map_template,
-        check_map_missing,
-        check_route_without_map,
-        check_map_confirmed,
-    ]:
-        errors.extend(check())
+    code = runner.run(
+        "test-phase-gate",
+        [
+            check_allow,
+            check_missing_artifact,
+            check_present_artifact,
+            check_skipped_check,
+            check_later_skip,
+            check_pending_predecessor,
+            check_skipped_phase,
+            check_failed_validator,
+            check_return,
+            check_protection,
+            check_map_template,
+            check_map_missing,
+            check_route_without_map,
+            check_map_confirmed,
+        ],
+        CASES,
+    )
 
     shutil.rmtree(temp, ignore_errors=True)
-
-    for error in errors:
-        print(f"ERROR: {error}")
-
-    if errors:
-        print(f"test-phase-gate: FAILED ({len(errors)} errors)")
-        return 1
-
-    print("test-phase-gate: OK (14 cases)")
-    return 0
+    return code
 
 
 if __name__ == "__main__":
