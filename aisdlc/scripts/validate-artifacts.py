@@ -172,6 +172,20 @@ def check_sources(task_dir):
     return errors
 
 
+def check_review_findings(task_dir):
+    """Check that the review artifact names the count of the open findings."""
+    errors = []
+    path = aisdlc.artifact_path(task_dir, "07-review.md")
+    if not path.is_file():
+        return errors
+    if aisdlc.open_findings(path) is None:
+        errors.append(
+            f"{task_dir.name}: the file '07-review.md' holds no count of the open findings. "
+            f"The rule: the section '## Findings' holds the line 'open-findings: <count>'"
+        )
+    return errors
+
+
 def check_all():
     """Check every task. Return the errors and the skipped checks."""
     errors = []
@@ -181,6 +195,7 @@ def check_all():
         errors.extend(task_errors)
         errors.extend(check_research_blindness(task_dir))
         errors.extend(check_sources(task_dir))
+        errors.extend(check_review_findings(task_dir))
         for record in task_skipped:
             record["task"] = task_dir.name
         skipped.extend(task_skipped)
@@ -193,16 +208,7 @@ def main():
         print("validate-artifacts: no task found")
         return 0
 
-    errors = []
-    skipped = []
-    for task_dir in tasks:
-        task_errors, task_skipped = check_task(task_dir)
-        errors.extend(task_errors)
-        errors.extend(check_research_blindness(task_dir))
-        errors.extend(check_sources(task_dir))
-        for record in task_skipped:
-            record["task"] = task_dir.name
-        skipped.extend(task_skipped)
+    errors, skipped = check_all()
 
     for error in errors:
         print(f"ERROR: {error}")

@@ -24,11 +24,11 @@ Each arrow carries an artifact and a gate.
 | 0 | Route | main window | `state.json` | the user confirms the type and the size |
 | 1 | Enrich | main window | `00-enrich.md` | the user confirms |
 | 2 | Research | `researcher` | `01-questions.md`, `02-research.md` | the script checks the links |
-| 3 | Design | main window, `arch-judge` | `03-design.md` | the user approves |
+| 3 | Design | main window, `arch-judge` | `03-design.md` | the script checks the draft, then the user approves |
 | 4 | QA plan | `qa-planner` | `04-qa-plan.md` | the traceability matrix |
 | 5 | Plan | `planner` | `05-outline.md`, `06-plan.md` | the phase graph |
 | 6 | Implement | `implementer` in a worktree | `06-implement.md`, a commit | the hooks and the CI |
-| 7 | Verify | `arch-judge`, `code-reviewer` | `07-review.md` | the CI, the user by risk |
+| 7 | Verify | `arch-judge`, `code-reviewer` | `07-review.md` | the CI, the count of the open findings, the user by risk |
 
 The phases 8 and 9 belong to the pipeline. The deploy, the smoke tests, and the e2e QA run in the CI.
 

@@ -27,7 +27,7 @@ You check the change against the original requirements first and the code qualit
 
 ## Result format
 
-Return a list of findings. Each finding holds the summary, the failure scenario, the severity, and the evidence as `path:line`. Rank the findings by severity.
+Return a list of findings. Each finding holds the summary, the failure scenario, the severity, and the evidence as `path:line`. Rank the findings by severity. Separate the blocking findings from the suggestions. The parent writes every finding into `07-review.md`.
 
 End the reply with two lines:
 

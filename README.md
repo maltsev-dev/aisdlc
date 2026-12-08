@@ -138,24 +138,20 @@ The router is violet. The red gate returns the task to the blue phase. The orang
 
 ## The phases
 
-| # | Phase | Mechanism | Artifact | Gate | Owner |
-|---|---|---|---|---|---|
-| 0 | Route | skill `/aisdlc:route` | `state.json` | the user confirms the type and the size | the user |
-| 1 | Enrich | skill `/aisdlc:enrich` | `00-enrich.md` | the user confirms | the user |
-| 2 | Research | agent `aisdlc:researcher` | `01-questions.md`, `02-research.md` | the script checks the links | the deterministic script |
-| 3 | Design | skill `/aisdlc:design`, agent `aisdlc:arch-judge` | `03-design.md` | the user approves | the user |
-| 4 | QA plan | skill `/aisdlc:qa-plan`, agent `aisdlc:qa-planner` | `04-qa-plan.md` | the traceability matrix | the deterministic script |
-| 5 | Plan | skill `/aisdlc:plan` | `05-outline.md`, `06-plan.md` | the phase graph | the deterministic script |
-| 6 | Implement | skill `/aisdlc:implement`, agent `aisdlc:implementer` | `06-implement.md` | the hooks and the CI | the deterministic script |
-| 7 | Verify | skill `/aisdlc:verify`, agents `aisdlc:arch-judge`, `aisdlc:code-reviewer` | `07-review.md` | the CI | the agent reviewer |
+| # | Phase | Mechanism | Artifact |
+|---|---|---|---|
+| 0 | Route | skill `/aisdlc:route` | `state.json` |
+| 1 | Enrich | skill `/aisdlc:enrich` | `00-enrich.md` |
+| 2 | Research | agent `aisdlc:researcher` | `01-questions.md`, `02-research.md` |
+| 3 | Design | skill `/aisdlc:design`, agent `aisdlc:arch-judge` | `03-design.md` |
+| 4 | QA plan | skill `/aisdlc:qa-plan`, agent `aisdlc:qa-planner` | `04-qa-plan.md` |
+| 5 | Plan | skill `/aisdlc:plan` | `05-outline.md`, `06-plan.md` |
+| 6 | Implement | skill `/aisdlc:implement`, agent `aisdlc:implementer` | `06-implement.md` |
+| 7 | Verify | skill `/aisdlc:verify`, agents `aisdlc:arch-judge`, `aisdlc:code-reviewer` | `07-review.md` |
 
 The deploy and the end-to-end QA run in the pipeline.
 
-A check that could not run never passes. Every validator reports the checks that it skipped, and the gate of a phase blocks when a validator skipped the check of a phase that runs before it.
-
-The status `approved` is the act of the user. The hook of the protected paths asks the user before a command writes that status, and it records the request in the state of the task. The script that closes the phase refuses the status when no request backs it.
-
-The task waits in the phase `route` until the router writes the decision. The gate blocks every other phase while the field `routing` of the state file is absent.
+The file `GATES.md` holds the full matrix of the gates. It names the gate of every transition, the validators, the hooks, the approval, and the limits.
 
 ## The router
 
@@ -208,14 +204,7 @@ The artifacts hold the full text. The contract applies to the reply only.
 
 ## The protection
 
-Four hooks hold the protection. The harness calls them on every event. The agent cannot skip them.
-
-| Hook | Event | What it blocks |
-|---|---|---|
-| `hooks/skill-gate.py` | `PreToolUse` on `Skill` | The start of a phase when the gate fails. The hook fires for the model only. Every phase skill checks the gate itself. |
-| `hooks/protect-paths.py` | `PreToolUse` on `Edit`, `Write`, `Bash`, `PowerShell` | The edit of a protected path, the write through the shell, and the approval of an artifact by the agent. |
-| `hooks/post-edit.py` | `PostToolUse` on `Edit`, `Write` | Nothing. It reports the quick checks. |
-| `hooks/task-status.py` | `Stop` | Nothing. It prints the task of the session. |
+The hooks hold the protection. The harness calls them on every event. The agent cannot skip them. The file `GATES.md` holds the table of the hooks and what each one blocks.
 
 The harness calls the entry points with `python`. The shell wrappers `phase-gate.sh`, `skill-gate.sh`, and `post-edit.sh` serve the manual use.
 
@@ -234,14 +223,7 @@ The list of the protected paths lives in the project: `.claude/aisdlc-policy.jso
 
 ## The return
 
-When the gate is red, the task returns to the phase that produced the artifact. The mechanism is machine checked.
-
-| Step | Action |
-|---|---|
-| 1 | The phase records the attempt: `python aisdlc/scripts/advance-state.py <TASK-ID> <PHASE> review_required --actor <name> --notes "the gate rejected the artifact"`. The counter of the phase grows. |
-| 2 | The gate of the next phase names the phase to return to and the number of the attempt. |
-| 3 | The hook `skill-gate.sh` blocks the start of the next phase and prints the same reason. |
-| 4 | After three attempts the script refuses the record. The gate says that the user must decide. |
+When the gate is red, the task returns to the phase that produced the artifact. The mechanism is machine checked. The file `GATES.md` holds the steps of the return and the limit of the attempts.
 
 ## The known gaps
 

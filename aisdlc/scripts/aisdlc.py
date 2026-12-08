@@ -260,6 +260,28 @@ def section_text(text, heading):
     return "\n".join(body)
 
 
+OPEN_FINDINGS_PATTERN = re.compile(r"^open-findings:\s*(\d+)\s*$", re.MULTILINE)
+
+
+def open_findings(path):
+    """Return the number of the open findings of a review artifact.
+
+    The function returns None when the file misses or holds no count.
+    The count sits in the section '## Findings' of the file.
+    """
+    if path is None:
+        return None
+    path = Path(path)
+    if not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8", errors="replace")
+    section = section_text(text, "## Findings")
+    match = OPEN_FINDINGS_PATTERN.search(section)
+    if not match:
+        return None
+    return int(match.group(1))
+
+
 def table_rows(text):
     """Return the rows of every Markdown table. Each row is a list of cells."""
     rows = []

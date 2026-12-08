@@ -241,6 +241,8 @@ The branch of the task holds no junk. The cleanup removes nothing.
 
 ## Findings
 
+open-findings: 0
+
 No finding.
 
 ## Requirement coverage
@@ -426,6 +428,9 @@ def build(root, task_id=TASK_ID):
     task_dir.mkdir(parents=True, exist_ok=True)
 
     write_domain_map(root)
+    (Path(root) / "README.md").write_text(
+        "# Fixture\n\nThe fixture of the tests.\n", encoding="utf-8"
+    )
 
     state = build_state(task_id)
     (task_dir / "state.json").write_text(

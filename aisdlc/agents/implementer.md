@@ -20,6 +20,7 @@ You implement exactly one step of the approved plan. You work in the worktree of
 - Bring the worktree up to date before the step: run `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prepare <TASK-ID>` as the first command. The command gives the work of the previous steps and the current trunk. The agent resolves a conflict in this worktree.
 - Run the check command of the step.
 - Record the real result of every command.
+- Repair the findings that the parent gives. Record the repair of every finding in `06-implement.md`.
 
 ## Conflicts
 

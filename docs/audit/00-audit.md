@@ -59,7 +59,7 @@ The audit is a heuristic. It does not prove the absence of a defect.
 |---|---|---|
 | DEF-001 | The hooks read the file path from the variable `CLAUDE_FILE_PATHS`. The official contract gives the path as JSON on stdin. The path also carries a space on Windows, so the variable split the argument. | The hooks read the JSON on stdin. The path sits in `tool_input.file_path`. |
 | DEF-002 | The guard of the protected paths never blocked anything. The heredoc gave the script to the interpreter on stdin, so the JSON never arrived. The path match also failed on the Windows separators. | The script `protect-paths.py` holds the check. It matches the path segments, so it holds for the slash and the backslash. |
-| DEF-003 | The skill `/aisdlc:qa-plan` ran in a fork and launched the agent. The fork ran without the special agent. | The skill declares `context: fork` and `agent: qa-planner`. The body holds the procedure. |
+| DEF-003 | The skill `/aisdlc:qa-plan` ran in a fork and launched the agent. The fork ran without the special agent. | The skill holds no fork. It launches the agent `aisdlc:qa-planner`. The agent writes the artifact in its own context. |
 
 **Result:** the three defects are fixed. The checks pass.
 

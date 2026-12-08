@@ -49,6 +49,12 @@ def approval_reason(task_dir, phase, record):
     current = aisdlc.content_hash(path) if path else None
     if request.get("artifact_hash") != current:
         return "the hash of the artifact in the request differs from the hash of the artifact now"
+    if phase == "verify":
+        count = aisdlc.open_findings(path)
+        if count is None:
+            return "the review artifact holds no count of the open findings"
+        if count > 0:
+            return f"the review artifact holds {count} open finding(s)"
     return ""
 
 

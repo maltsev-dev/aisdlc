@@ -67,11 +67,11 @@ The project keeps its own files: `AGENTS.md`, `.claude/settings.json`, `.claude/
 | 0 | Route | skill `/aisdlc:route` | `state.json` | the user confirms the type and the size |
 | 1 | Enrich | skill `/aisdlc:enrich` in the main window | `00-enrich.md` | user confirms |
 | 2 | Research | skill launches the agent `aisdlc:researcher` | `01-questions.md`, `02-research.md` | the script checks each `path:line` |
-| 3 | Design | skill `/aisdlc:design` in the main window, then the agent `aisdlc:arch-judge` | `03-design.md` | the user approves 100% |
-| 4 | QA plan | skill with `context: fork`, the agent `aisdlc:qa-planner` | `04-qa-plan.md` | the traceability matrix has no hole |
+| 3 | Design | skill `/aisdlc:design` in the main window, then the agent `aisdlc:arch-judge` | `03-design.md` | the script checks the draft, then the user approves 100% |
+| 4 | QA plan | skill `/aisdlc:qa-plan` launches the agent `aisdlc:qa-planner` in its own context | `04-qa-plan.md` | the traceability matrix has no hole |
 | 5 | Plan | skill `/aisdlc:plan` | `05-outline.md`, `06-plan.md`, `state.json` | the script checks the phase graph |
 | 6 | Implement | skill `/aisdlc:implement <id>`, the agent `aisdlc:implementer` in a worktree | `06-implement.md`, a commit slice | the hooks and the CI |
-| 7 | Verify | skill `/aisdlc:verify`, the agents `aisdlc:arch-judge` and `aisdlc:code-reviewer` | `07-review.md` | the CI, the user by risk |
+| 7 | Verify | skill `/aisdlc:verify`, the agents `aisdlc:arch-judge` and `aisdlc:code-reviewer` | `07-review.md` | the CI, the count of the open findings, the user by risk |
 
 The phases 8 and 9 (deploy, end-to-end QA) belong to the CI pipeline. They do not run in the main window.
 
@@ -534,6 +534,14 @@ When the gate is red, the task returns to the phase that produced the artifact. 
 The user resets the counter with `advance-state.py <TASK-ID> <PHASE> in_progress --actor <name>` after the decision.
 
 The task moves back when the gate of the current phase is red. The rule of the transition allows a move to an earlier phase of the routing when the current phase holds the status `review_required`. The red phase gives the work back to the phase that must change.
+
+## The gate of the open findings
+
+The section `## Findings` of `07-review.md` starts with the line `open-findings: <count>`. The count holds the findings that block the approval.
+
+The script `advance-state.py` refuses the status `approved` of the phase `verify` while the count is above zero. The phase moves to `review_required` and the task returns to the phase `implement`. The step reads `07-review.md` and repairs the findings.
+
+The file `GATES.md` holds the full matrix of the gates.
 
 ## The development mode
 

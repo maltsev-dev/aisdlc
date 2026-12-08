@@ -27,9 +27,9 @@ The parent moves the branch of the task after every step. The agent never merges
 
 ## Steps
 
-1. Read the approved `06-plan.md` and the step `STEP-ID`.
+1. Read the approved `06-plan.md` and the step `STEP-ID`. When the task returns from the phase `verify`, read `07-review.md` and take the open findings of the section `## Findings`.
 2. Check the gate: `python ${CLAUDE_PLUGIN_ROOT}/scripts/phase-gate.py check <TASK-ID> implement`.
-3. Launch the agent `aisdlc:implementer` with the step. Give the agent the command `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prepare <TASK-ID>` as the first command. The command merges the branch of the task and the trunk into the worktree of the agent. The agent resolves a conflict in its own worktree. The conflict ends the step when it changes the meaning of the requirement.
+3. Launch the agent `aisdlc:implementer` with the step and the open findings. Give the agent the command `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prepare <TASK-ID>` as the first command. The command merges the branch of the task and the trunk into the worktree of the agent. The agent resolves a conflict in its own worktree. The conflict ends the step when it changes the meaning of the requirement.
 4. Move the branch of the task to the branch of the agent: `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py ff <TASK-ID> worktree-agent-<id>`. The move must be a fast-forward. The branch of the task holds the step and the trunk.
 5. Run the check command of the step. Record the result.
 6. Write the result into `06-implement.md`.

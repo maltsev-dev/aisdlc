@@ -25,12 +25,16 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
 5. Run the checks. Record each command and its result.
 6. Launch the agent `aisdlc:arch-judge`. Give it the diff `git -C .worktrees/<TASK-ID> diff <trunk>...task/<TASK-ID>`, the design, and the architecture rules.
 7. Launch the agent `aisdlc:code-reviewer`. Give it the diff and the requirement coverage.
-8. Write `07-review.md`. Cover the commands, the cleanup, the findings, the requirement coverage, and the gaps. The section `## Cleanup` holds the report of the script.
-9. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> verify approved --approved-by <name> --commit <sha> --arm-next`. The flag arms the next phase. The task ends when the routing has no other phase.
+8. Write `07-review.md`. Cover the commands, the cleanup, the findings, the requirement coverage, and the gaps. The section `## Cleanup` holds the report of the script. The section `## Findings` starts with the line `open-findings: <count>`. The count holds the findings that block the approval.
+9. When the count is above zero, record the attempt and stop: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> verify review_required --actor <name> --notes "the review holds <count> open finding(s)"`. The task returns to the phase `implement`.
+10. Close the phase when the count is zero: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> verify approved --approved-by <name> --commit <sha> --arm-next`. The flag arms the next phase. The task ends when the routing has no other phase.
 
 ## Rules
 
 - The reviewers must not edit the implementation.
+- The reviewers report the blocking findings apart from the suggestions. The parent writes every finding into the artifact.
+- The count of the open findings blocks the approval. The script refuses the status `approved` while the count is above zero.
+- A finding that the user accepts moves to the table of the accepted findings. The count holds the findings that nobody accepted.
 - Report what the tests do not cover.
 - A red gate blocks the release. The user accepts the risk.
 - The merge of the branch of the task into the trunk belongs to the user. The agent never merges and never pushes.

@@ -44,6 +44,14 @@ Record the attempt with `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <
 
 The hook `${CLAUDE_PLUGIN_ROOT}/hooks/skill-gate.py` blocks the phase when the gate fails. The phase never starts before the check.
 
+## The review artifact
+
+The section `## Findings` of `07-review.md` starts with the line `open-findings: <count>`. The count holds the findings that block the approval. The validator fails the artifact when the line misses.
+
+The script refuses the status `approved` of the phase `verify` while the count is above zero. The phase moves to `review_required` and the task returns to the phase `implement`. The step reads `07-review.md` and repairs the findings.
+
+A finding that the user accepts moves to the table of the accepted findings. The count of the open findings drops to zero. The user approves the phase.
+
 ## The handover
 
 Close the phase with `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> <phase> <status> --arm-next`. The flag arms the phase that follows. The armed phase holds the status `queued`. The user starts it with the command in the line `Next`.

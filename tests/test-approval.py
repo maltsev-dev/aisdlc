@@ -22,6 +22,7 @@ REPO_ROOT = TESTS.parent
 SCRIPTS = REPO_ROOT / "aisdlc" / "scripts"
 HOOKS = REPO_ROOT / "aisdlc" / "hooks"
 STATE_VALIDATOR = SCRIPTS / "validate-state.py"
+ARTIFACT_VALIDATOR = SCRIPTS / "validate-artifacts.py"
 GATE = SCRIPTS / "phase-gate.py"
 MIGRATE = SCRIPTS / "migrate-state.py"
 ADVANCE = SCRIPTS / "advance-state.py"
@@ -35,7 +36,7 @@ import runner  # noqa: E402
 
 TASK = fixture.TASK_ID
 
-CASES = 19
+CASES = 22
 
 APPROVAL_COMMAND = "python aisdlc/scripts/advance-state.py {task} design approved --approved-by demo-user"
 PLAIN_COMMAND = "python aisdlc/scripts/advance-state.py {task} design completed --actor agent"
@@ -589,6 +590,101 @@ def check_unconfirmed_request():
     return errors
 
 
+def set_verify_running(state, task_dir):
+    """Put the task at the phase 'verify'. The phase runs and holds a request."""
+    state["schema_version"] = 2
+    fixture.migrated_requests(state, task_dir, skip=["verify"])
+    state["current_phase"] = "verify"
+    record = state["phases"]["verify"]
+    record["status"] = "in_progress"
+    record["approved_by"] = None
+    record["approval_request"] = {
+        "requested_at": "2026-01-01T00:00:00Z",
+        "phase": "verify",
+        "artifact_hash": aisdlc.content_hash(task_dir / "07-review.md"),
+        "permission_mode": "default",
+        "script": "advance-state.py",
+        "tool_use_id": "call-1",
+        "command_hash": "0000000000000000",
+        "confirmed_at": "2026-01-01T00:00:00Z",
+        "consumed_at": "",
+    }
+
+
+def set_open_findings(state, task_dir):
+    """Put the task at the phase 'verify'. The review holds two open findings."""
+    path = task_dir / "07-review.md"
+    text = path.read_text(encoding="utf-8").replace("open-findings: 0", "open-findings: 2")
+    path.write_text(text, encoding="utf-8")
+    set_verify_running(state, task_dir)
+
+
+def check_refuse_open_findings():
+    """Check TC-43. The script refuses the approval while the review holds open findings."""
+    errors = []
+    temp, _ = build_task(set_open_findings)
+    code, output = run_script(
+        ADVANCE, [TASK, "verify", "approved", "--approved-by", "demo-user"], temp
+    )
+    shutil.rmtree(temp, ignore_errors=True)
+    if code != 1:
+        errors.append(
+            f"TC-43: the script returned the code {code}. The test expects the code 1. "
+            f"The output holds '{output.strip()}'"
+        )
+    if "open finding" not in output:
+        errors.append(
+            f"TC-43: the script reported '{output.strip()}'. "
+            f"The test expects the report 'open finding'"
+        )
+    return errors
+
+
+def check_accept_no_open_findings():
+    """Check TC-44. The script accepts the approval when the review holds no open finding."""
+    errors = []
+    temp, task_dir = build_task(set_verify_running)
+    code, output = run_script(
+        ADVANCE, [TASK, "verify", "approved", "--approved-by", "demo-user"], temp
+    )
+    state = read_state(task_dir)
+    shutil.rmtree(temp, ignore_errors=True)
+    if code != 0:
+        errors.append(
+            f"TC-44: the script returned the code {code}. The test expects the code 0. "
+            f"The output holds '{output.strip()}'"
+        )
+    phase = (state.get("phases") or {}).get("verify") or {}
+    if phase.get("status") != "approved":
+        errors.append(
+            f"TC-44: the phase 'verify' holds the status '{phase.get('status')}'. "
+            f"The test expects the status 'approved'"
+        )
+    return errors
+
+
+def check_review_artifact():
+    """Check TC-45. The validator fails a review artifact that holds no count of the open findings."""
+    errors = []
+    temp, task_dir = build_task()
+    path = task_dir / "07-review.md"
+    text = path.read_text(encoding="utf-8").replace("open-findings: 0\n\n", "")
+    path.write_text(text, encoding="utf-8")
+    code, output = run_script(ARTIFACT_VALIDATOR, [], temp)
+    shutil.rmtree(temp, ignore_errors=True)
+    if code != 1:
+        errors.append(
+            f"TC-45: the validator returned the code {code}. The test expects the code 1. "
+            f"The output holds '{output.strip()}'"
+        )
+    if "holds no count of the open findings" not in output:
+        errors.append(
+            f"TC-45: the validator reported '{output.strip()}'. "
+            f"The test expects the report 'holds no count of the open findings'"
+        )
+    return errors
+
+
 def main():
     code = runner.run(
         "test-approval",
@@ -612,6 +708,9 @@ def main():
             check_journal,
             check_confirmation,
             check_unconfirmed_request,
+            check_refuse_open_findings,
+            check_accept_no_open_findings,
+            check_review_artifact,
         ],
         CASES,
     )

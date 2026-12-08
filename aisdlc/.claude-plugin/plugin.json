@@ -1,7 +1,7 @@
 {
   "name": "aisdlc",
   "displayName": "AISDLC Framework",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "An engineering workflow for coding agents. It defines the phases, the artifacts, the agent permissions, and the machine checks.",
   "author": {
     "name": "Anatolii Maltsev"

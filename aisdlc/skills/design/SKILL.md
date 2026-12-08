@@ -24,10 +24,11 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/architect.md` for the r
 1. Read `00-enrich.md` and `02-research.md`.
 2. Write the draft of `03-design.md`. Keep it near 200 lines plus the diagrams.
 3. Draw the diagrams as code. Use Mermaid or Structurizr DSL.
-4. Launch the agent `aisdlc:arch-judge`. Give it the draft and the architecture rules.
-5. Fix the findings that the user accepts.
-6. Show the design to the user. Ask for the approval.
-7. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> design approved --approved-by <name> --arm-next`. The flag arms the next phase.
+4. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/validate-artifacts.py`. It checks the header and the sections of the draft. Fix every error that names `03-design.md`.
+5. Launch the agent `aisdlc:arch-judge`. Give it the draft and the architecture rules.
+6. Fix the findings that the user accepts.
+7. Show the design to the user. Ask for the approval.
+8. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> design approved --approved-by <name> --notes "the arch judge found <count> blocking finding(s)" --arm-next`. The flag arms the next phase.
 
 ## The artifact
 
@@ -37,6 +38,8 @@ The artifact holds the current state, the target state, the diagrams, the contra
 
 - The user approves the design 100%.
 - The agent never sets the `approved` status.
+- The deterministic check runs before the judge. The judge never reads a draft that fails the validator.
+- The count of the blocking findings of the judge sits in the notes of the phase.
 - The design holds no implementation code. It may hold interface signatures.
 - Skip the phases that the routing marks as skipped.
 
