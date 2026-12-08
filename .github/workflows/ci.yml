@@ -54,6 +54,9 @@ jobs:
       - name: Test the bypass of the approval
         run: python tests/test-approval-bypass.py
 
+      - name: Test the runner of the cases
+        run: python tests/test-runner.py
+
       - name: Test the cleanup
         run: python tests/test-cleanup.py
 
