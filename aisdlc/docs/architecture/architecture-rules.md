@@ -28,6 +28,8 @@ A rule that never fires within a quarter becomes a removal candidate. A fact tha
 | ARCH-006 | A phase artifact holds no implementation code. Only the interface signatures. | Judge | framework owner | ADR-0003 |
 | ARCH-007 | The agents read the architecture knowledge base before the change. | Judge | architecture owner | ADR-0008 |
 | ARCH-008 | The cleanup removes only the files that the branch of the task added. | Deterministic | framework owner | ADR-0013 |
+| ARCH-009 | A gate that could not check blocks the phase. | Deterministic | framework owner | ADR-0015 |
+| ARCH-010 | The status `approved` needs a request of the user. | Deterministic | framework owner | ADR-0016 |
 
 ## Good and bad examples
 
@@ -57,3 +59,4 @@ class OrderService:
 
 - The framework ships no deterministic architecture test. The rules ARCH-001 and ARCH-002 rest on the judge.
 - The judge has no calibration set yet. The accuracy of the judge is unmeasured.
+- The gate of a phase checks the phases that run before it. The exit gate of a phase, which checks the phase itself, is not built yet.

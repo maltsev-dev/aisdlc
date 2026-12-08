@@ -26,6 +26,16 @@ Check the gate before the work: `python ${CLAUDE_PLUGIN_ROOT}/scripts/phase-gate
 
 The gate blocks every phase except `route` while the map of the paths of the project misses or holds the marker of the template. The phase `route` prepares the project, so the gate lets that phase start.
 
+A validator reports the checks that it skipped. Each skipped check names the phase of the check and the reason of the skip. The gate blocks the phase when a validator skipped the check of a phase that runs before it. The gate blocks the phase when the artifact of such a phase is missing.
+
+## The approval
+
+The status `approved` is the act of the user. The hook of the protected paths reads the command of the tools `Bash` and `PowerShell`. When the command runs `advance-state.py` with the status `approved`, the hook writes the request of the approval into the state of the task and asks the user. The request holds the phase, the time, the hash of the artifact, the permission mode, and the name of the script.
+
+The script `advance-state.py` refuses the status `approved` when the state holds no request, when the hash of the request differs from the hash of the artifact now, or when the mode of the request leaves no user. The modes `bypassPermissions` and `dontAsk` leave no user. The hook denies the command in them.
+
+A task of the version 1 of the state keeps working. The command `migrate-state.py <TASK-ID>` raises the task to the version 2.
+
 ## The red gate
 
 Record the attempt with `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> <phase> review_required --actor <name> --notes "the gate rejected the artifact"`. Return to the phase that produced the artifact. After three attempts the task goes to the user.

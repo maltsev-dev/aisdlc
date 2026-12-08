@@ -139,3 +139,33 @@
 **Decision:** The command `task.py prepare-project` creates the folder `docs/tasks/` and the file `docs/architecture/domain-map.md` of the project. The command creates a path only when the path misses. It never overwrites a file of the project. The command `init` keeps its behaviour. It calls the same function of the layout. The phase `route` runs the command as its first step. The user confirms the classes of the paths. The gate blocks every phase except `route` while the map of the project misses or holds the marker of the template. The file `docs/architecture/domain-map.md` enters the index of the git of the repository of the framework.
 
 **Consequences:** The amendment of the rule ADR-0004 names the map of the paths of the project. The rule names every place that a script writes. The list holds the task directories, the worktree of the task, the folder `.claude/aisdlc/` of the sessions, the locks, and the launcher, the map of the paths of the project, and the temporary folder outside the repository. The rule names no number for a place. The record ADR-0013 keeps its wording. The user runs no setup command before the phase `route`. The command `init` stays optional. It stays the way to get the launcher of the status line.
+
+## ADR-0015: A gate that cannot check blocks the phase
+
+**Status:** accepted
+
+**Context:** The framework had two outcomes for a check. The validators returned a list of errors. An empty list meant that the check passed. A check that could not run returned an empty list too. The validator of the artifacts skipped the file of a phase whose status was `in_progress`. The validator of the traceability removed a missing file from the list of the missing files when the phase of that file was not terminal. The gate read the list and reported a pass. The defect stayed hidden because the gate of a phase ran only when the phase before it was terminal, so the artifact of that phase existed. The exit gate of a phase runs while the phase runs, so the defect would come alive.
+
+**Decision:** Every validator returns two lists. The first holds the errors. The second holds the checks that the validator did not run. Each record names the phase of the check and the reason of the skip. The gate of a phase blocks when a validator skipped the check of a phase that runs before it. The gate also blocks when the artifact of such a phase is missing. The rule reads the routing of the task and not the status of the phase.
+
+**Consequences:** The validator of the traceability splits its check into the chain of the QA plan and the chain of the plan. A check that could not run never passes. The exit code of a validator stays the same, so the pipeline of the CI keeps its meaning. The rule ARCH-009 holds.
+
+## ADR-0016: The approval of a phase is the act of the user
+
+**Status:** accepted
+
+**Context:** The state of the status `approved` came from one command. The script `advance-state.py` refused the status only when the name of the approver was empty. The guard of the protected paths blocked a file whose content carried the word `approved`. It read the shell commands for their write targets, and a command that ran the script held none of them, so the guard let the command pass. An agent could write the status `approved` and the name of a person who never approved the phase.
+
+**Decision:** The hook of the protected paths reads the command of the tools `Bash` and `PowerShell`. When the command runs `advance-state.py` with the status `approved`, the hook writes the request of the approval into the state of the task and returns the decision `ask`. The request holds the phase, the time, the hash of the artifact, the permission mode, and the name of the script. The script refuses the status `approved` when the state holds no request, when the hash of the request differs from the hash of the artifact now, or when the mode of the request leaves no user. The hook returns the decision `deny` and writes no request in the modes `bypassPermissions` and `dontAsk`.
+
+**Consequences:** The framework cannot prove that the user said yes. It proves that the user was asked, with which artifact, and under which mode. The permission dialog of the harness does the asking. When the harness returns the reason to the agent instead of opening the dialog, the phase waits and the user runs the command in a terminal. The rule ARCH-005 stays: the user approves the gate configuration.
+
+## ADR-0017: The state carries its version
+
+**Status:** accepted
+
+**Context:** The schema of the state closes on every new key. The request of the approval is a new key of a phase. A task that runs when the shape changes must keep working, and the validators must know which rules apply to it.
+
+**Decision:** The state carries the key `schema_version`. The value 1 means the shape of the framework before the request of the approval. The value 2 means the shape that holds the request. A state without the key is a state of the version 1. The script `migrate-state.py` raises a task to the version 2. It gives every approved phase a request that names the mode `migrated`.
+
+**Consequences:** The validator of the state checks the rule of the request only for the version 2. The tasks of the version 1 stay valid. The migration records that the approval came before the request existed. The mode `migrated` leaves no user, so the script never treats such an approval as a human approval.

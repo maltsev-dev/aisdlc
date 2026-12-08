@@ -31,13 +31,13 @@ The harness calls three hooks. The agent cannot skip them.
 | Hook | Event | What it blocks |
 |---|---|---|
 | `skill-gate.sh` | `PreToolUse` on `Skill` | The start of a phase when the gate fails. |
-| `phase-gate.sh protect` | `PreToolUse` on `Edit`, `Write`, `Bash` | The edit of a protected path, the write through the shell, the approval of an artifact by the agent. |
+| `phase-gate.sh protect` | `PreToolUse` on `Edit`, `Write`, `Bash`, `PowerShell` | The edit of a protected path, the write through the shell, the approval of an artifact by the agent. It asks the user before a command writes the status `approved`. |
 | `post-edit.sh` | `PostToolUse` on `Edit`, `Write` | Nothing. It reports. |
 
 | Path | Protection |
 |---|---|
 | `skills/`, `agents/`, `hooks/`, `scripts/`, `profiles/`, `schemas/` | The hook blocks the edit and the shell write. |
-| `docs/tasks/*/state.json` | The hook blocks the edit and the shell write. The script `advance-state.py` writes it. |
+| `docs/tasks/*/state.json` | The hook blocks the edit and the shell write. The script `advance-state.py` writes it. The hook writes the request of the approval into it. |
 | `docs/tasks/*/04-qa-plan.md` | The hook blocks the edit and the shell write. |
 | `docs/tasks/*/traceability.md` | The hook blocks the edit and the shell write. |
 | `.claude/settings.json` | The hook blocks the edit. |

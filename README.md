@@ -152,6 +152,10 @@ The router is violet. The red gate returns the task to the blue phase. The orang
 
 The deploy and the end-to-end QA run in the pipeline.
 
+A check that could not run never passes. Every validator reports the checks that it skipped, and the gate of a phase blocks when a validator skipped the check of a phase that runs before it.
+
+The status `approved` is the act of the user. The hook of the protected paths asks the user before a command writes that status, and it records the request in the state of the task. The script that closes the phase refuses the status when no request backs it.
+
 The task waits in the phase `route` until the router writes the decision. The gate blocks every other phase while the field `routing` of the state file is absent.
 
 ## The router
