@@ -390,6 +390,24 @@ def check_accept_request():
     return errors
 
 
+def check_checks():
+    """Check TC-36. The new suite runs in the pre-commit script and in the pipeline."""
+    errors = []
+    pre_commit = (REPO_ROOT / "tests" / "pre-commit.sh").read_text(encoding="utf-8")
+    if "test-approval" not in pre_commit:
+        errors.append(
+            "TC-36: the script of the pre-commit does not run the new suite. "
+            "The test expects the name of the suite"
+        )
+    pipeline = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    if "test-approval" not in pipeline:
+        errors.append(
+            "TC-36: the pipeline of the CI does not run the new suite. "
+            "The test expects the name of the suite"
+        )
+    return errors
+
+
 def main():
     errors = []
     for check in [
@@ -405,6 +423,7 @@ def main():
         check_refuse_wrong_hash,
         check_refuse_mode,
         check_accept_request,
+        check_checks,
     ]:
         errors.extend(check())
 

@@ -45,6 +45,12 @@ jobs:
       - name: Test the task CLI
         run: python tests/test-task-cli.py
 
+      - name: Test the traceability
+        run: python tests/test-traceability.py
+
+      - name: Test the approval
+        run: python tests/test-approval.py
+
       - name: Test the cleanup
         run: python tests/test-cleanup.py
 
