@@ -476,3 +476,32 @@ def skipped_check(phase, reason):
     runs before it.
     """
     return {"phase": phase, "reason": reason}
+
+
+MODES_WITHOUT_USER = ["bypassPermissions", "dontAsk", "migrated"]
+
+
+def mode_leaves_no_user(mode):
+    """Return True when the permission mode leaves no user to answer.
+
+    The mode 'bypassPermissions' and the mode 'dontAsk' skip the checks of the
+    permissions. The mode 'migrated' marks an approval that came before the
+    request of the approval existed.
+    """
+    return str(mode or "") in MODES_WITHOUT_USER
+
+
+def artifact_of(task_dir, phase, record):
+    """Return the path of the artifact of the phase.
+
+    The function returns an empty path when the phase holds no artifact.
+    """
+    names = []
+    if isinstance(record, dict) and record.get("artifact"):
+        names.append(record["artifact"])
+    names.extend(ARTIFACTS.get(phase, []))
+    for name in names:
+        path = task_dir / name
+        if path.is_file():
+            return path
+    return None

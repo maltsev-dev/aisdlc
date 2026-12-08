@@ -28,9 +28,14 @@ ADVANCE = SCRIPTS / "advance-state.py"
 PROTECT = HOOKS / "protect-paths.py"
 
 sys.path.insert(0, str(TESTS))
+sys.path.insert(0, str(SCRIPTS))
+import aisdlc  # noqa: E402
 import fixture  # noqa: E402
 
 TASK = fixture.TASK_ID
+
+APPROVAL_COMMAND = "python aisdlc/scripts/advance-state.py {task} design approved --approved-by demo-user"
+PLAIN_COMMAND = "python aisdlc/scripts/advance-state.py {task} design completed --actor agent"
 
 
 def build_task(changes=None):
@@ -138,9 +143,144 @@ def check_migration():
     return errors
 
 
+def run_hook(temp, command, mode="default", tool="Bash"):
+    """Run the hook with the command on stdin. Return the code and the output."""
+    payload = {
+        "tool_name": tool,
+        "tool_input": {"command": command},
+        "permission_mode": mode,
+        "session_id": "test-session",
+    }
+    environment = dict(os.environ)
+    environment["CLAUDE_PROJECT_DIR"] = str(temp)
+    result = subprocess.run(
+        [sys.executable, str(PROTECT)],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=str(temp),
+        env=environment,
+    )
+    return result.returncode, result.stdout + result.stderr
+
+
+def decision_of(output):
+    """Return the decision of the hook. Return an empty dict when it holds none."""
+    for line in output.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            data = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        return data.get("hookSpecificOutput") or {}
+    return {}
+
+
+def check_ask():
+    """Check TC-24. The hook asks the user before a command that writes an approval."""
+    errors = []
+    temp, _ = build_task()
+    code, output = run_hook(temp, APPROVAL_COMMAND.format(task=TASK))
+    shutil.rmtree(temp, ignore_errors=True)
+    decision = decision_of(output)
+    if decision.get("permissionDecision") != "ask":
+        errors.append(
+            f"TC-24: the hook returned the decision '{decision.get('permissionDecision')}'. "
+            f"The test expects the decision 'ask'"
+        )
+    reason = decision.get("permissionDecisionReason", "")
+    if "design" not in reason:
+        errors.append(
+            f"TC-24: the reason of the hook is '{reason}'. The test expects the name of the phase"
+        )
+    return errors
+
+
+def check_no_decision():
+    """Check TC-25. The hook returns no decision for a command that writes no approval."""
+    errors = []
+    temp, _ = build_task()
+    code, output = run_hook(temp, PLAIN_COMMAND.format(task=TASK))
+    shutil.rmtree(temp, ignore_errors=True)
+    decision = decision_of(output)
+    if decision:
+        errors.append(
+            f"TC-25: the hook returned the decision '{decision}'. The test expects no decision"
+        )
+    return errors
+
+
+def check_deny():
+    """Check TC-26. The hook denies the approval when the mode leaves no user."""
+    errors = []
+    temp, task_dir = build_task()
+    code, output = run_hook(temp, APPROVAL_COMMAND.format(task=TASK), mode="bypassPermissions")
+    state = read_state(task_dir)
+    shutil.rmtree(temp, ignore_errors=True)
+    decision = decision_of(output)
+    if decision.get("permissionDecision") != "deny":
+        errors.append(
+            f"TC-26: the hook returned the decision '{decision.get('permissionDecision')}'. "
+            f"The test expects the decision 'deny'"
+        )
+    request = ((state.get("phases") or {}).get("design") or {}).get("approval_request")
+    if request:
+        errors.append(
+            "TC-26: the hook wrote the request in the mode 'bypassPermissions'. The test expects no request"
+        )
+    return errors
+
+
+def check_request():
+    """Check TC-27. The state holds the request of the approval."""
+    errors = []
+    temp, task_dir = build_task()
+    code, output = run_hook(temp, APPROVAL_COMMAND.format(task=TASK))
+    state = read_state(task_dir)
+    shutil.rmtree(temp, ignore_errors=True)
+    request = ((state.get("phases") or {}).get("design") or {}).get("approval_request")
+    if not request:
+        errors.append("TC-27: the state holds no request of the approval. The test expects the request")
+        return errors
+    for key in ["requested_at", "artifact_hash", "permission_mode", "script"]:
+        if not request.get(key):
+            errors.append(f"TC-27: the request holds no '{key}'. The test expects the key '{key}'")
+    return errors
+
+
+def check_hash():
+    """Check TC-28. The request holds the hash of the artifact."""
+    errors = []
+    temp, task_dir = build_task()
+    code, output = run_hook(temp, APPROVAL_COMMAND.format(task=TASK))
+    state = read_state(task_dir)
+    expected = aisdlc.content_hash(task_dir / "03-design.md")
+    shutil.rmtree(temp, ignore_errors=True)
+    request = ((state.get("phases") or {}).get("design") or {}).get("approval_request") or {}
+    if request.get("artifact_hash") != expected:
+        errors.append(
+            f"TC-28: the request holds the hash '{request.get('artifact_hash')}'. "
+            f"The test expects the hash '{expected}' of the artifact"
+        )
+    return errors
+
+
 def main():
     errors = []
-    for check in [check_missing_request, check_old_state, check_migration]:
+    for check in [
+        check_missing_request,
+        check_old_state,
+        check_migration,
+        check_ask,
+        check_no_decision,
+        check_deny,
+        check_request,
+        check_hash,
+    ]:
         errors.extend(check())
 
     for error in errors:

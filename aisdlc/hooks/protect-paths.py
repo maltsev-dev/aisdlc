@@ -26,10 +26,12 @@ import json
 import os
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import aisdlc  # noqa: E402
+import store  # noqa: E402
 
 DEFAULT_PROJECT_PATHS = [
     ".claude/settings.json",
@@ -343,6 +345,101 @@ def writes_protected(command, patterns, project_root):
     return any(pattern.search(normalized) for pattern in patterns)
 
 
+def approval_command(command):
+    """Return the task and the phase of a command that writes an approval.
+
+    The function reads the command of the shell. It returns a pair of empty
+    strings when the command writes no approval.
+    """
+    for segment in SEGMENT_SPLIT.split(command or ""):
+        tokens = tokens_of(segment)
+        for index, token in enumerate(tokens):
+            if not token.strip("\"'").endswith("advance-state.py"):
+                continue
+            rest = [item.strip("\"'") for item in tokens[index + 1:index + 4]]
+            if len(rest) < 3:
+                continue
+            task, phase, status = rest
+            if status != "approved" and "--approved-by" not in tokens:
+                continue
+            if not task.startswith("TASK-"):
+                continue
+            return task, phase
+    return "", ""
+
+
+def record_approval(task_id, phase, mode):
+    """Write the request of the approval into the state of the task.
+
+    The function returns the request. It returns None when the task holds no
+    phase of that name.
+    """
+    task_dir = aisdlc.TASKS_DIR / task_id
+    if not task_dir.is_dir():
+        return None
+    state_path = task_dir / "state.json"
+    try:
+        with store.task_lock(task_id):
+            state = aisdlc.load_state(task_dir)
+            if state is None:
+                return None
+            record = (state.get("phases") or {}).get(phase)
+            if not isinstance(record, dict):
+                return None
+            path = aisdlc.artifact_of(task_dir, phase, record)
+            request = {
+                "requested_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "artifact_hash": aisdlc.content_hash(path) if path else None,
+                "permission_mode": str(mode or "default"),
+                "script": "advance-state.py",
+            }
+            record["approval_request"] = request
+            store.write_state_atomic(state_path, state)
+    except (TimeoutError, OSError):
+        return None
+    return request
+
+
+def permission_decision(decision, reason):
+    """Return the answer of the hook that asks or denies the tool call."""
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": decision,
+            "permissionDecisionReason": reason,
+        }
+    }
+
+
+def approval_decision(command, mode):
+    """Return the answer of the hook for a command that writes an approval.
+
+    The function returns None when the command writes no approval.
+    """
+    task_id, phase = approval_command(command)
+    if not task_id:
+        return None
+    if aisdlc.mode_leaves_no_user(mode):
+        return permission_decision(
+            "deny",
+            f"phase-gate: the command writes the approval of the phase '{phase}' of the task '{task_id}'. "
+            f"The mode '{mode}' leaves no user to answer. The user must run the command.",
+        )
+    request = record_approval(task_id, phase, mode)
+    if request is None:
+        return permission_decision(
+            "deny",
+            f"phase-gate: the task '{task_id}' holds no phase '{phase}'. "
+            f"The command writes no approval.",
+        )
+    return permission_decision(
+        "ask",
+        f"phase-gate: the command writes the approval of the phase '{phase}' of the task '{task_id}'. "
+        f"The hash of the artifact is '{request['artifact_hash']}'. "
+        f"The user must approve the phase.",
+    )
+
+
 def main():
     utf8_output()
     project_root = resolve_project_root(sys.argv[1] if len(sys.argv) > 1 else "")
@@ -356,7 +453,7 @@ def main():
     tool = data.get("tool_name", "")
     tool_input = data.get("tool_input", {}) or {}
 
-    if tool == "Bash":
+    if tool in ["Bash", "PowerShell"]:
         command = tool_input.get("command", "")
         patterns = to_patterns(load_policy(project_root)["paths"], anchored=False)
         components = to_patterns(PLUGIN_PROTECTED, anchored=False)
@@ -369,6 +466,9 @@ def main():
                 file=sys.stderr,
             )
             return 2
+        decision = approval_decision(command, data.get("permission_mode", "default"))
+        if decision:
+            print(json.dumps(decision))
         return 0
 
     path = tool_input.get("file_path", "")

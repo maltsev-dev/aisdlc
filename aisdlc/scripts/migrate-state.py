@@ -19,16 +19,6 @@ import aisdlc  # noqa: E402
 import store  # noqa: E402
 
 
-def artifact_of(task_dir, phase, record):
-    """Return the path of the artifact of the phase. Return an empty path when it misses."""
-    names = [record.get("artifact")] if record.get("artifact") else []
-    names.extend(aisdlc.ARTIFACTS.get(phase, []))
-    for name in names:
-        if name and (task_dir / name).is_file():
-            return task_dir / name
-    return task_dir / "missing"
-
-
 def main():
     if len(sys.argv) < 2:
         print("migrate-state: the task id is missing", file=sys.stderr)
@@ -57,9 +47,10 @@ def main():
                 if phase.get("status") != "approved":
                     phase.setdefault("approval_request", None)
                     continue
+                path = aisdlc.artifact_of(task_dir, name, phase)
                 phase["approval_request"] = {
                     "requested_at": stamp,
-                    "artifact_hash": aisdlc.content_hash(artifact_of(task_dir, name, phase)),
+                    "artifact_hash": aisdlc.content_hash(path) if path else None,
                     "permission_mode": "migrated",
                     "script": "migrate-state.py",
                 }
