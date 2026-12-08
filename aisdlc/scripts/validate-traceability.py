@@ -113,7 +113,8 @@ def check_task(task_dir, write=False):
         if not covering:
             errors.append(
                 f"{task_dir.name}: the plan does not cover {req}. "
-                f"The rule: the section '## Cross-step acceptance criteria' maps every criterion to its requirements"
+                f"The rule: the section '## Cross-step acceptance criteria' maps every criterion to its requirements. "
+                f"The form that passes: | AC-1 | The statement of the criterion | {req} | S1 |"
             )
 
     for ac, reqs in plan_map.items():
@@ -127,7 +128,8 @@ def check_task(task_dir, write=False):
         if ac not in qa_map:
             errors.append(
                 f"{task_dir.name}: the QA plan does not cover {ac}. "
-                f"The rule: the section '## Traceability' maps every criterion of the plan to its scenarios"
+                f"The rule: the section '## Traceability' maps every criterion of the plan to its scenarios. "
+                f"The form that passes: | {ac} | TC-01, TC-02 |"
             )
             continue
         if not qa_map[ac]:

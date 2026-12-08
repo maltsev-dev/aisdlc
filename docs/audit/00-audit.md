@@ -70,7 +70,7 @@ The audit is a heuristic. It does not prove the absence of a defect.
 | The judge has no calibration set | The accuracy of the judge is unmeasured. The false findings cost the trust of the team. | The user decides the effort. |
 | The rule of the invalidation after a change of an approved artifact stays open | A stale QA plan can stay approved after a change of the design. | The state file holds the field `content_hash`. The script does not use it yet. |
 | The framework holds no deterministic architecture test | The rules ARCH-001 and ARCH-002 rest on the judge alone. | The tools are ArchUnit, dependency-cruiser, and import-linter. |
-| The guard covers the file tools only | An agent with the shell can write a protected path. The rule of `AGENTS.md` asks the user for the authorization. | The user reviews the diff of a protected path. |
+| The guard of the shell reads the form of the command, not the run of the command | A command that builds the path at run time passes the guard. The forms that the guard reads sit in the constant `WRITE_PATTERN` and in the patterns of the file `protect-paths.py`. The rule of `AGENTS.md` asks the user for the authorization. | The user reviews the diff of a protected path. |
 | The phases of the main window share one context | The `enrich`, the `design`, and the `plan` phases run in the main window. The user answers there. | The context section asks for a new session at the boundary of the large stages. |
 
 ## 5. The checks of the repository

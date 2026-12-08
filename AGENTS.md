@@ -564,7 +564,7 @@ The path of the file is resolved against the root of the project. A relative pat
 
 The phase that owns an artifact may write that artifact. The guard reads the owner from `ARTIFACTS` and the current phase from the state of the task. The implementer may not write the QA plan.
 
-The shell check looks at the target of the write. It catches `>`, `>>`, `tee`, `sed -i`, `cp`, `mv`, `rm`, `install`, `dd`, `truncate`, `patch`, `Add-Content`, `Set-Content`, `Out-File`, `open(`, `write_text(`, and `writeFile(`. A command that reads a protected file and writes another file stays allowed.
+The shell check looks at the target of the write. It catches `>`, `>>`, `tee`, `sed -i`, `cp`, `mv`, `rm`, `install`, `dd`, `truncate`, `patch`, `Add-Content`, `Set-Content`, `Out-File`, `open(`, `write_text(`, `writeFile(`, and `Path(`. A command that reads a protected file and writes another file stays allowed.
 
 - The user authorizes a change of a protected path in the chat.
 - The agent writes the file with a shell command after the authorization.

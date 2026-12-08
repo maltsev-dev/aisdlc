@@ -28,11 +28,27 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
 
 The artifact holds the scenarios, the traceability table, and the coverage target.
 
+Every criterion of the table gets an id `AC-1`. The criterion `AC-1` covers the
+requirement `REQ-001` of the brief. The criterion `AC-2` covers the requirement `REQ-002`.
+
+The table of the section `## Traceability` holds two columns. The first cell holds the id
+of the criterion alone. The second cell holds the ids of the scenarios.
+
+```text
+| Criterion | Scenarios |
+|---|---|
+| AC-1 | TC-01, TC-02 |
+```
+
+The validator reads the first cell. A cell that holds more text than the id breaks the
+chain of the traceability. The plan of the phase `plan` reuses the same ids.
+
 ## Rules
 
 - The implementer must not change this artifact. The change needs the approval of the user.
 - The agent writes the artifact in the task directory. A staged file holds no contract name. The validators need the name of the contract.
 - Every criterion needs at least one scenario.
+- The first cell of the table of the criteria holds the id alone.
 - Do not write test code.
 - Skip the phases that the routing marks as skipped.
 

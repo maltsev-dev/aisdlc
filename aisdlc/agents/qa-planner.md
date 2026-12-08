@@ -27,7 +27,17 @@ You decide how to prove the correctness of the system. You do not see the implem
 
 ## Result format
 
-Write `04-qa-plan.md` with the sections: the scenarios, the traceability, and the coverage target. Each scenario gets the id `TC-01`. The traceability table maps every criterion to the scenarios.
+Write `04-qa-plan.md` with the sections: the scenarios, the traceability, and the coverage target. Each scenario gets the id `TC-01`.
+
+Give every criterion of the brief its own id `AC-1`. The criterion `AC-1` covers the requirement `REQ-001`, and the criterion `AC-2` covers the requirement `REQ-002`. The plan of the phase `plan` reuses the same ids.
+
+The traceability table holds two columns. The first cell holds the id of the criterion alone. The second cell holds the ids of the scenarios.
+
+```text
+| Criterion | Scenarios |
+|---|---|
+| AC-1 | TC-01, TC-02 |
+```
 
 Then reply with three lines and nothing else:
 

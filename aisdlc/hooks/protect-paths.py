@@ -14,8 +14,9 @@ The rule of the project starts at the root of the project. The path of the
 plugin does not match the rule of the project, even when the plugin lives
 inside the project.
 
-The shell check looks at the target of the write. A command that reads a
-protected file and writes another file stays allowed.
+The shell check looks at the target of the write. The script reads the path of
+a call of `open(`, of `write_text(`, of `writeFile(`, and of `Path(`. A command
+that reads a protected file and writes another file stays allowed.
 
 The phase that owns an artifact may write that artifact. The implementer may not
 write the QA plan.
@@ -66,6 +67,7 @@ INLINE_PATH_OPERATORS = {
     "open(": re.compile(r"open\s*\(\s*['\"]([^'\"]+)['\"]"),
     "write_text(": re.compile(r"write_text\s*\(\s*['\"]([^'\"]+)['\"]"),
     "writeFile(": re.compile(r"writeFile(?:Sync)?\s*\(\s*['\"]([^'\"]+)['\"]"),
+    "Path(": re.compile(r"Path\s*\(\s*['\"]([^'\"]+)['\"]"),
 }
 
 

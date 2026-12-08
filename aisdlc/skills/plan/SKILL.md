@@ -40,10 +40,27 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/planner.md` for the rul
 - covers: AC-1
 ```
 
+## The criteria table
+
+The section `## Cross-step acceptance criteria` holds a table with four columns. The first
+cell holds the id of the criterion alone. The second cell holds the statement of the
+criterion. The third cell holds the requirements of the criterion. The fourth cell holds the
+steps that cover the criterion.
+
+```text
+| Criterion | Statement | Requirements | Step |
+|---|---|---|---|
+| AC-1 | The phase `route` prepares the project. | REQ-001 | S3 |
+```
+
+The ids of the criteria come from the QA plan. The validator reads the first cell and the
+third cell. A cell that holds more text than the id breaks the chain of the traceability.
+
 ## Rules
 
 - The plan holds no implementation code. It may hold interface signatures.
 - Every step has a check command and an acceptance criterion.
+- The first cell of the table of the criteria holds the id alone.
 - The graph must have no cycle.
 - Keep one step under 200 to 400 changed lines.
 - Skip the phases that the routing marks as skipped.

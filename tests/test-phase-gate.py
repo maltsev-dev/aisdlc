@@ -328,6 +328,35 @@ def check_protection():
     if code != 2:
         errors.append(f"TC-05: the hook returned the exit code {code} for a hidden write. The test expects the code 2")
 
+    code = run_command_hook(
+        bash,
+        "python -c \"from pathlib import Path; Path('aisdlc/skills/route/SKILL.md').write_text('x')\"",
+    )
+    if code != 2:
+        errors.append(
+            f"TC-05: the hook returned the exit code {code} for a write through a path object. "
+            "The test expects the code 2"
+        )
+
+    code = run_command_hook(
+        bash,
+        "python -c \"from pathlib import Path; p = Path('aisdlc/skills/route/SKILL.md'); p.write_text('x')\"",
+    )
+    if code != 2:
+        errors.append(
+            f"TC-05: the hook returned the exit code {code} for a write through a path variable. "
+            "The test expects the code 2"
+        )
+
+    code = run_command_hook(
+        bash, "python -c \"from pathlib import Path; Path('/tmp/out.txt').write_text('x')\""
+    )
+    if code != 0:
+        errors.append(
+            f"TC-05: the hook returned the exit code {code} for a write to an ordinary path. "
+            "The test expects the code 0"
+        )
+
     code = run_command_hook(bash, "cat aisdlc/skills/route/SKILL.md | grep test > /tmp/out.txt")
     if code != 0:
         errors.append(f"TC-05: the hook returned the exit code {code} for a read of a protected file. The test expects the code 0")

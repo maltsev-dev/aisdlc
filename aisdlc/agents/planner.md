@@ -38,6 +38,16 @@ Each step in `06-plan.md` uses this format:
 - covers: AC-1
 ```
 
+The section `## Cross-step acceptance criteria` holds a table with four columns. The first cell holds the id of the criterion alone. The second cell holds the statement of the criterion. The third cell holds the requirements of the criterion. The fourth cell holds the steps that cover the criterion.
+
+```text
+| Criterion | Statement | Requirements | Step |
+|---|---|---|---|
+| AC-1 | The phase `route` prepares the project. | REQ-001 | S3 |
+```
+
+Take the ids of the criteria from the QA plan. The validator reads the first cell and the third cell. A cell that holds more text than the id breaks the chain of the traceability.
+
 Then reply with three lines and nothing else:
 
     <the result in one or two sentences>
