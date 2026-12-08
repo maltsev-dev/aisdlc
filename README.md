@@ -2,52 +2,26 @@
 
 A reusable engineering workflow for coding agents. The framework defines the phases, the artifact contract, the agent permissions, and the machine checks that decide whether the work may move on.
 
-## The journey
+> **No agent decides on its own that the work is good enough to move on.** The transition belongs to a deterministic script, an agent reviewer, or the user.
 
-### The install
+[![release](https://img.shields.io/github/tag/maltsev-dev/aisdlc?sort=semver&label=release&style=flat-square)](https://github.com/maltsev-dev/aisdlc/tags) [![CI](https://img.shields.io/github/actions/workflow/status/maltsev-dev/aisdlc/ci.yml?label=CI&style=flat-square)](https://github.com/maltsev-dev/aisdlc/actions/workflows/ci.yml) [![license](https://img.shields.io/github/license/maltsev-dev/aisdlc?style=flat-square)](https://github.com/maltsev-dev/aisdlc/blob/main/LICENSE) [![Claude Code](https://img.shields.io/badge/Claude_Code-D4A27F?style=flat-square&logo=claude&logoColor=white)](https://claude.com/claude-code) [![python](https://img.shields.io/badge/python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/) [![phases](https://img.shields.io/badge/8_phases-0F172A?style=flat-square)](aisdlc/docs/architecture/system-overview.md)
 
-The plugin sits in the marketplace of this repository. In a Claude Code session:
+## The quick start
 
-```text
+The plugin needs no dependency beyond the standard library of Python. It runs on Python 3.12.
+
+```bash
 /plugin install aisdlc --marketplace maltsev-dev/aisdlc
 ```
 
-The scope of the install decides the reach. The scope `user` gives the plugin in every project on the machine. The scope `project` gives it to everyone who works in the repository.
-
-The phase `/aisdlc:route` prepares the target project. The user runs no setup command before it. The phase runs `python aisdlc/scripts/task.py prepare-project`. The command creates `docs/tasks/` and `docs/architecture/domain-map.md` when they miss. It never overwrites a file of the target project. The user confirms the class of each path of the map. The plugin ships a generic template of the map.
-
-The command `init` stays optional. It prepares the project and writes the launcher of the status line. The status line is a project setting. Copy the block of the section "The status line" into the settings of the target repository and point it at the `scripts/statusline.sh` of the plugin.
-
-### The first task
-
-The reader creates a task with the script:
+The first task of a session:
 
 ```bash
 python aisdlc/scripts/task.py new "<the request>"
-```
-
-The router proposes the type and the size of the task. The user confirms the decision.
-
-```text
 /aisdlc:route TASK-001
 ```
 
-### The phase commands
-
-The commands run in the order of the phases.
-
-| Command | What it does |
-|---|---|
-| `/aisdlc:route` | The router proposes the type and the size of the task. The user confirms. |
-| `/aisdlc:enrich` | The skill writes the requirement of the task. The user confirms it. |
-| `/aisdlc:research` | The agent answers the questions of the research. The script checks every link. |
-| `/aisdlc:design` | The skill writes the design. The user approves it. |
-| `/aisdlc:qa-plan` | The agent writes the test scenarios. The traceability matrix holds no hole. |
-| `/aisdlc:plan` | The skill writes the outline and the plan. The script checks the phase graph. |
-| `/aisdlc:implement` | The skill runs one step of the plan in a worktree. The hooks and the CI check the change. |
-| `/aisdlc:verify` | The script cleans the branch. The agents review the change. The CI runs the checks. |
-
-### The flow
+## The flow
 
 ```mermaid
 %%{init: {"theme":"base","themeVariables":{"background":"#f6f8fa","fontFamily":"Inter, Segoe UI, Helvetica, Arial, sans-serif","fontSize":"14px","edgeLabelBackground":"#f6f8fa","primaryTextColor":"#0f172a"}}}%%
@@ -89,6 +63,35 @@ flowchart LR
 ```
 
 The color of a link names the owner of the check: orange is the user (HITL), blue is a deterministic script, teal is the hooks and the CI, violet is an agent reviewer. The user answers in the main window. The other phases run in their own context.
+
+## The journey
+
+### The install
+
+The plugin sits in the marketplace of this repository. The command of the quick start installs it. The scope of the install decides the reach. The scope `user` gives the plugin in every project on the machine. The scope `project` gives it to everyone who works in the repository.
+
+The phase `/aisdlc:route` prepares the target project. The user runs no setup command before it. The phase runs `python aisdlc/scripts/task.py prepare-project`. The command creates `docs/tasks/` and `docs/architecture/domain-map.md` when they miss. It never overwrites a file of the target project. The user confirms the class of each path of the map. The plugin ships a generic template of the map.
+
+The command `init` stays optional. It prepares the project and writes the launcher of the status line. The status line is a project setting. Copy the block of the section "The status line" into the settings of the target repository and point it at the `scripts/statusline.sh` of the plugin.
+
+### The first task
+
+The reader creates a task with the script `python aisdlc/scripts/task.py new "<the request>"`. The router proposes the type and the size of the task. The user confirms the decision. Then the phase `/aisdlc:route TASK-001` runs.
+
+### The phase commands
+
+The commands run in the order of the phases.
+
+| Command | What it does |
+|---|---|
+| `/aisdlc:route` | The router proposes the type and the size of the task. The user confirms. |
+| `/aisdlc:enrich` | The skill writes the requirement of the task. The user confirms it. |
+| `/aisdlc:research` | The agent answers the questions of the research. The script checks every link. |
+| `/aisdlc:design` | The skill writes the design. The user approves it. |
+| `/aisdlc:qa-plan` | The agent writes the test scenarios. The traceability matrix holds no hole. |
+| `/aisdlc:plan` | The skill writes the outline and the plan. The script checks the phase graph. |
+| `/aisdlc:implement` | The skill runs one step of the plan in a worktree. The hooks and the CI check the change. |
+| `/aisdlc:verify` | The script cleans the branch. The agents review the change. The CI runs the checks. |
 
 ### The forks
 
@@ -132,10 +135,6 @@ flowchart TB
 ```
 
 The router is violet. The red gate returns the task to the blue phase. The orange path ends at the user.
-
-## The idea
-
-**No agent decides on its own that the work is good enough to move on.** The transition belongs to a deterministic script, an agent reviewer, or the user.
 
 ## The phases
 
