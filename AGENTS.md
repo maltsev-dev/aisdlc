@@ -272,6 +272,8 @@ A check that could not run never passes. Every validator returns the errors and 
 
 The status `approved` needs a request that a call confirmed. The hook of the protected paths writes the request into the state of the task and asks the user. The event `PostToolUse` confirms the request when the call that the hook asked about ran. The script that closes the phase refuses the status when the state holds no request, when the request was already used, when the hash of the artifact in the request differs, when the phase holds no artifact, or when the mode of the request leaves no user.
 
+The rule of the request lives in the module `aisdlc/scripts/transition.py`. The function `apply_phase_status` is the only path that changes the status of a phase. The function `write_state_atomic` of the module `store` refuses a state that holds an approval that no request backs. The validator of the state checks that the journal of the phase `approved` holds the confirmation of the hook with the id of the call that the request holds. A direct write of the state file turns the check of the pipeline red.
+
 ## Context isolation
 
 Each phase runs in its own context. The artifact carries the state between the phases.
@@ -389,6 +391,7 @@ python tests/test-task-cli.py                   # the tasks, the sessions, the l
 python tests/test-reply.py                      # the handover and the footer of the reply
 python tests/test-traceability.py               # the traceability of a task without a QA plan
 python tests/test-cleanup.py                    # the cleanup of the branch of a task
+python tests/test-approval-bypass.py         # the paths that grant an approval without the user
 ```
 
 The four validators read every task under `docs/tasks/`. They take no task argument. The script `validate-plugin.py` checks the plugin only. The test scripts run every case. They have no flag for one case. The tests build their fixture in a temporary directory. The repository holds no task.

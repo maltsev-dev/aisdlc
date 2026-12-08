@@ -175,3 +175,21 @@ The hook returns the decision `deny` and writes no request in the modes `bypassP
 **Decision:** The state carries the key `schema_version`. The value 1 means the shape of the framework before the request of the approval. The value 2 means the shape that holds the request. A state without the key is a state of the version 1. The script `migrate-state.py` raises a task to the version 2. It gives every approved phase a request that names the mode `migrated`.
 
 **Consequences:** The validator of the state checks the rule of the request only for the version 2. The tasks of the version 1 stay valid. The migration records that the approval came before the request existed. The mode `migrated` leaves no user, so the script never treats such an approval as a human approval.
+
+## ADR-0018: The rule of the approval lives in the function that writes the status
+
+**Status:** accepted
+
+**Context:** The rule of the request of the approval lived in the script `advance-state.py`. The script is a wrapper around the state. A path that does not run the script skipped the rule. The path of the import of the module `store` wrote the status `approved` into the state file. The path of the shell wrote the file with `sed`, with `tee`, or with `python -c`. The validator of the state asked the phase for a request of the approval. A request that a forged state held with the time of the confirmation passed that check. The suite of the tests of the gate declared fourteen cases and ran ten. The message of a suite held the number of the cases in the text, so nothing compared it with the number of the executed cases.
+
+**Decision:** The module `transition.py` holds the rule of the approval and the rule of the transition. The function `apply_phase_status` is the only path that changes the status of a phase. The script `advance-state.py` calls it. The function `write_state_atomic` of the module `store` calls the check `check_written_state` before every write. A path that writes the state without the script cannot hold an approval that no request backs.
+
+The hook writes the id of the call into the journal of the request and into the journal of the confirmation. The validator of the state checks that the journal of the phase `approved` holds the transition to the status and the confirmation of the hook with the id of the call that the request holds. A direct write of the state file holds no such record. The check of the pipeline fails.
+
+The module `runner.py` holds the rule of the suites of the tests. The number of the executed cases must match the number of the declared cases. A suite that declares a count that it does not run fails. The count of the message of a suite comes from the list of the cases.
+
+**Consequences:** The rule of the approval holds against the accidental write and against the ordinary bypass. The script refuses the status. The import of the module `transition` refuses the status. The import of the module `store` refuses the write. The command of the shell, of the module, and of the folder of the scripts refuses the status. The command of the worktree refuses the status. The suite `tests/test-approval-bypass.py` holds the cases of these paths.
+
+The rule does not hold against a hostile agent. The agent works as the user and reads every file of the user, so a key and a signature give nothing. A hostile agent that writes the state file and forges the record of the confirmation leaves a trace in the journal, and the check of the pipeline fails. The framework gives the detection after the fact and not the prevention. The record ADR-0016 keeps its meaning: the framework proves that the user was asked and not that the user said yes.
+
+The harness 2.1.339 opens the dialog of the permission in the mode `default` and in the mode `acceptEdits`. The mode `bypassPermissions` skips the dialog, and the hook denies the command because no user can answer it. The phase of such a task waits for the user, who runs the command in a terminal. The run of the task TASK-003 holds the record of the observation.
