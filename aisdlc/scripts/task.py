@@ -11,10 +11,9 @@ Usage:
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py current [--json]
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py use <TASK-ID>
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py unuse
-    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py new "<the request>" [--type TYPE] [--size SIZE]
-    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py worktree <TASK-ID>
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py new "<the request>" [--type TYPE] [--size SIZE] [--branch NAME] [--current-branch]
+    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py current-branch
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py sync <TASK-ID>
-    python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py ff <TASK-ID> <SOURCE-BRANCH>
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py git <TASK-ID>
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prepare <TASK-ID>
     python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py open <TASK-ID>
@@ -169,10 +168,38 @@ def artifact_of(phase):
     return files[-1] if files else ""
 
 
-def create_task(title=None, task_type=None, size=None):
-    """Create the task directory and the state file. Return the path of the state file.
+def branch_of_task(task_id):
+    """Return the branch of the task. The state holds the name. The default serves as the fallback."""
+    state = aisdlc.load_state(aisdlc.TASKS_DIR / task_id) or {}
+    return state.get("branch") or worktree_store.branch_of(task_id)
 
-    The title of a new task is the id of the task when the caller holds no title.
+
+def write_templates(task_dir, task_id):
+    """Write the template of every artifact of the framework. Return the written paths.
+
+    The template holds the front matter of the phase and the sections that the
+    validator requires. The marker of the template tells the gate that the
+    artifact holds no result yet.
+    """
+    written = []
+    for files in aisdlc.ARTIFACTS.values():
+        for file_name in files:
+            template = aisdlc.TEMPLATES_DIR / file_name
+            if not template.is_file():
+                continue
+            text = template.read_text(encoding="utf-8").replace("<TASK-ID>", task_id)
+            path = task_dir / file_name
+            path.write_text(text, encoding="utf-8")
+            written.append(str(path))
+    return written
+
+
+def create_task(title=None, task_type=None, size=None, branch=None):
+    """Create the task directory, the state file, and the templates.
+
+    The function returns the path of the state file. The title of a new task
+    is the id of the task when the caller holds no title. The work happens in
+    the root working directory. The function creates no worktree.
     """
     aisdlc.ensure_project_layout()
     task_id = next_task_id()
@@ -180,6 +207,14 @@ def create_task(title=None, task_type=None, size=None):
     task_dir.mkdir(parents=True, exist_ok=True)
     if not title:
         title = task_id
+
+    root = aisdlc.find_project_root()
+    base_commit = worktree_store.head_commit(root)
+    branch_name = branch or worktree_store.current_branch(root)
+    if branch and branch != worktree_store.current_branch(root):
+        result = worktree_store.create_branch_checkout(branch, root)
+        if result["status"] == "failed":
+            print(f"task: the branch '{branch}' failed ({result['message']})", file=sys.stderr)
 
     phases = {
         aisdlc.ROUTE: {
@@ -197,10 +232,14 @@ def create_task(title=None, task_type=None, size=None):
     }
     previous = aisdlc.ROUTE
     for name in aisdlc.PHASES:
+        inputs = list(aisdlc.ARTIFACTS.get(previous, []))
+        if name == "research" and "00-context.md" not in inputs:
+            inputs.insert(0, "00-context.md")
         phases[name] = {
             "status": "pending",
             "artifact": artifact_of(name),
-            "inputs": [artifact_of(previous)] if previous in aisdlc.ARTIFACTS else [],
+            "artifacts": list(aisdlc.ARTIFACTS.get(name, [])),
+            "inputs": inputs,
             "depends_on": [previous],
             "approved_by": None,
             "approved_at": None,
@@ -220,6 +259,8 @@ def create_task(title=None, task_type=None, size=None):
         "current_phase": aisdlc.ROUTE,
         "created_at": today,
         "updated_at": today,
+        "branch": branch_name,
+        "base_commit": base_commit,
         "phases": phases,
         "journal": [],
     }
@@ -227,7 +268,7 @@ def create_task(title=None, task_type=None, size=None):
     state_path = task_dir / "state.json"
     store.write_state_atomic(state_path, state)
 
-    worktree_store.ensure_worktree(task_id)
+    write_templates(task_dir, task_id)
 
     if task_type or size:
         args = [sys.executable, str(Path(__file__).resolve().parent / "route-task.py")]
@@ -508,37 +549,72 @@ def command_prepare_project(args):
 
 def command_new(args):
     """Create a task and print the command that routes it."""
-    state_path = create_task(args.title, args.type, args.size)
+    branch = args.branch
+    if branch is None and args.current_branch:
+        branch = worktree_store.current_branch(aisdlc.find_project_root())
+    state_path = create_task(args.title, args.type, args.size, branch)
     state = json.loads(state_path.read_text(encoding="utf-8"))
     task_id = state["task_id"]
     print(f"task: {task_id} created")
     print(f"title: {state['title']}")
-    print(f"branch: {worktree_store.branch_of(task_id)}")
-    print(f"worktree: {worktree_store.WORKTREE_DIR}/{task_id}")
+    print(f"branch: {state.get('branch', '')}")
+    print(f"documents: {aisdlc.TASKS_DIR / task_id}")
     if args.type or args.size:
         routing = state.get("routing") or {}
         print(f"type: {routing.get('type', '')}")
         print(f"size: {routing.get('size', '')}")
         print(f"phases: {', '.join(routing.get('phases', []))}")
-        print(f"next: {route_command(task_id, state)}")
-    else:
-        print(f"next: {route_command(task_id, state)}")
+    print(f"next: {route_command(task_id, state)}")
     return 0
 
 
-def command_worktree(args):
-    """Create the branch and the worktree of the task when they miss."""
-    result = worktree_store.ensure_worktree(args.task_id)
-    if result["status"] == "failed":
-        print(f"task: the worktree of the task '{args.task_id}' failed ({result['message']})", file=sys.stderr)
+def command_current_branch(args):
+    """Print the branch of the root working directory."""
+    branch = worktree_store.current_branch(aisdlc.find_project_root())
+    if not branch:
+        print("task: the root working directory holds no branch", file=sys.stderr)
         return 1
-    print(f"task: the worktree '{result['path']}' holds the branch '{result['branch']}'")
+    print(branch)
+    return 0
+
+
+def command_branch(args):
+    """Set the branch of the task. The command checks the branch out in the root.
+
+    The command records the branch and the base commit in the state of the task.
+    The plugin creates no worktree.
+    """
+    task_dir = aisdlc.TASKS_DIR / args.task_id
+    if not task_dir.is_dir():
+        print(f"task: the task '{args.task_id}' does not exist", file=sys.stderr)
+        return 2
+
+    root = aisdlc.find_project_root()
+    state_path = task_dir / "state.json"
+    state = aisdlc.load_state(task_dir) or {}
+
+    if args.branch:
+        result = worktree_store.create_branch_checkout(args.branch, root)
+        if result["status"] == "failed":
+            print(f"task: the branch '{args.branch}' failed ({result['message']})", file=sys.stderr)
+            return 1
+        branch = args.branch
+    else:
+        branch = worktree_store.current_branch(root)
+
+    state["branch"] = branch
+    if not state.get("base_commit"):
+        state["base_commit"] = worktree_store.head_commit(root)
+    store.write_state_atomic(state_path, state)
+
+    print(f"task: the branch of the task '{args.task_id}' is '{branch}'")
+    print(f"branch: {branch}")
     return 0
 
 
 def command_sync(args):
     """Merge the trunk branch into the branch of the task."""
-    result = worktree_store.sync(args.task_id)
+    result = worktree_store.sync(args.task_id, branch=branch_of_task(args.task_id))
     if result["status"] == "conflict":
         print(f"task: the trunk '{result['trunk']}' and the task '{args.task_id}' conflict", file=sys.stderr)
         for name in result["conflicts"]:
@@ -558,21 +634,10 @@ def command_sync(args):
     return 0
 
 
-def command_ff(args):
-    """Move the branch of the task to the source branch."""
-    result = worktree_store.fast_forward(args.task_id, args.source)
-    if result["status"] == "failed":
-        print(f"task: the fast-forward of the task '{args.task_id}' failed ({result['message']})", file=sys.stderr)
-        return 1
-    print(f"task: the branch of the task '{args.task_id}' holds '{args.source}'")
-    return 0
-
-
 def command_git(args):
     """Print the git state of the task."""
-    info = worktree_store.state(args.task_id)
+    info = worktree_store.state(args.task_id, branch=branch_of_task(args.task_id))
     print(f"branch: {info['branch']}")
-    print(f"worktree: {info['path']}")
     print(f"trunk: {info['trunk']}")
     print(f"ahead: {info['ahead']}")
     print(f"behind: {info['behind']}")
@@ -586,16 +651,16 @@ def command_git(args):
 
 
 def command_prepare(args):
-    """Bring the worktree of the agent up to date before a step."""
-    result = worktree_store.prepare(args.task_id)
+    """Bring the branch of the task up to date before a step."""
+    result = worktree_store.prepare(args.task_id, branch=branch_of_task(args.task_id))
     if result["status"] == "conflict":
         print(
-            f"task: the worktree and the task '{args.task_id}' conflict",
+            f"task: the root and the task '{args.task_id}' conflict",
             file=sys.stderr,
         )
         for name in result["conflicts"]:
             print(f"  {name}", file=sys.stderr)
-        print("task: the agent resolves the conflict in this worktree", file=sys.stderr)
+        print("task: the agent resolves the conflict in the root working directory", file=sys.stderr)
         return 3
     if result["status"] == "failed":
         print(
@@ -603,7 +668,7 @@ def command_prepare(args):
             file=sys.stderr,
         )
         return 1
-    print(f"task: the worktree holds the task '{args.task_id}' and the trunk '{result['trunk']}'")
+    print(f"task: the root holds the task '{args.task_id}' and the trunk '{result['trunk']}'")
     if result["fetched"] and "up to date" not in result["fetched"]:
         print(f"task: the fetch failed ({result['fetched']}). The trunk may be stale.", file=sys.stderr)
     return 0
@@ -729,27 +794,37 @@ def main():
     new.add_argument("title", nargs="?", default=None)
     new.add_argument("--type", default=None)
     new.add_argument("--size", default=None)
+    new.add_argument("--branch", default=None, help="Create the branch and check it out in the root.")
+    new.add_argument(
+        "--current-branch", action="store_true", help="Keep the branch of the root working directory."
+    )
     new.set_defaults(func=command_new)
 
-    worktree_parser = subparsers.add_parser("worktree", help="Create the branch and the worktree of the task.")
-    worktree_parser.add_argument("task_id")
-    worktree_parser.set_defaults(func=command_worktree)
+    branch_parser = subparsers.add_parser(
+        "current-branch", help="Print the branch of the root working directory."
+    )
+    branch_parser.set_defaults(func=command_current_branch)
+
+    branch_setter = subparsers.add_parser(
+        "branch", help="Set the branch of the task and check it out in the root."
+    )
+    branch_setter.add_argument("task_id")
+    branch_setter.add_argument("--branch", default=None, help="Create the branch and check it out.")
+    branch_setter.add_argument(
+        "--current-branch", action="store_true", help="Keep the branch of the root working directory."
+    )
+    branch_setter.set_defaults(func=command_branch)
 
     sync_parser = subparsers.add_parser("sync", help="Merge the trunk branch into the branch of the task.")
     sync_parser.add_argument("task_id")
     sync_parser.set_defaults(func=command_sync)
-
-    ff_parser = subparsers.add_parser("ff", help="Move the branch of the task to the source branch.")
-    ff_parser.add_argument("task_id")
-    ff_parser.add_argument("source")
-    ff_parser.set_defaults(func=command_ff)
 
     git_parser = subparsers.add_parser("git", help="Print the git state of the task.")
     git_parser.add_argument("task_id")
     git_parser.set_defaults(func=command_git)
 
     prepare_parser = subparsers.add_parser(
-        "prepare", help="Bring the worktree up to date before a step."
+        "prepare", help="Bring the branch of the task up to date before a step."
     )
     prepare_parser.add_argument("task_id")
     prepare_parser.set_defaults(func=command_prepare)

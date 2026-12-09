@@ -2,16 +2,15 @@
 """Checks the cleanup of the branch of a task.
 
 The script builds a repository with two tasks in a temporary directory.
-The two tasks run at the same time. The script runs the cleanup of one task
-and reads the state of the other one.
+The root working directory holds the branch of the task. The script runs the
+cleanup of one task and reads the state of the other one.
 It never touches the repository.
-It holds the cases TC-01 to TC-12.
+It holds the cases TC-01 to TC-13.
 It uses the standard library only.
 """
 
 import importlib.util
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -23,13 +22,16 @@ REPO_ROOT = TESTS.parent
 PLUGIN_ROOT = REPO_ROOT / "aisdlc"
 SCRIPTS = PLUGIN_ROOT / "scripts"
 
+sys.path.insert(0, str(SCRIPTS))
+import aisdlc  # noqa: E402
 import runner  # noqa: E402
 
-CASES = 11
+CASES = 12
 
 TEMP = Path(tempfile.mkdtemp(prefix="aisdlc-cleanup-test-"))
 FIRST = "TASK-001"
 SECOND = "TASK-002"
+TASKS_RELATIVE = "aisdlc/docs/tasks"
 
 
 def run_git(args, cwd):
@@ -51,6 +53,77 @@ def write(path, text):
     path.write_text(text, encoding="utf-8")
 
 
+def task_dir_of(root, task_id):
+    """Return the path of the task directory of the repository."""
+    return Path(root) / "aisdlc" / "docs" / "tasks" / task_id
+
+
+def build_state(task_id, branch, base_commit):
+    """Return the state of a task of the repository."""
+    phases = {
+        "route": {
+            "status": "approved",
+            "artifact": None,
+            "inputs": [],
+            "depends_on": [],
+            "approved_by": "demo-user",
+            "approved_at": "2026-01-01",
+            "content_hash": None,
+            "commit": None,
+            "notes": "",
+            "attempts": 0,
+        }
+    }
+    for name in aisdlc.PHASES:
+        phases[name] = {
+            "status": "pending",
+            "artifact": "",
+            "artifacts": [],
+            "inputs": [],
+            "depends_on": [],
+            "approved_by": None,
+            "approved_at": None,
+            "content_hash": None,
+            "commit": None,
+            "notes": "",
+            "attempts": 0,
+        }
+
+    return {
+        "task_id": task_id,
+        "title": task_id,
+        "status": "active",
+        "current_phase": "enrich",
+        "created_at": "2026-01-01",
+        "updated_at": "2026-01-01",
+        "branch": branch,
+        "base_commit": base_commit,
+        "phases": phases,
+        "routing": {
+            "type": "feature",
+            "label": "New feature",
+            "size": "medium",
+            "phases": list(aisdlc.PHASES),
+            "skipped_phases": [],
+            "specialization": "",
+            "phase_notes": {},
+            "scores": {},
+            "decided_at": "2026-01-01T00:00:00Z",
+        },
+        "journal": [],
+    }
+
+
+def write_state(root, task_id, branch, base_commit):
+    """Write the state of a task of the repository."""
+    task_dir = task_dir_of(root, task_id)
+    task_dir.mkdir(parents=True, exist_ok=True)
+    state = build_state(task_id, branch, base_commit)
+    (task_dir / "state.json").write_text(
+        json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+
 def build_task(root, task_id, files, check):
     """Write the plan of a task. The plan holds the files and the check."""
     body = "# Plan\n\n## Steps\n\n### Step S1: the step\n\n"
@@ -62,7 +135,7 @@ def build_task(root, task_id, files, check):
     body += "| Criterion | Description | Requirements | Step |\n"
     body += "|---|---|---|---|\n"
     body += "| AC-1 | The task holds the file. | REQ-001 | S1 |\n"
-    write(root / "docs" / "tasks" / task_id / "06-plan.md", body)
+    write(task_dir_of(root, task_id) / "06-plan.md", body)
 
 
 COUNTER = [0]
@@ -72,7 +145,8 @@ def build_repository():
     """Build a repository with two tasks. Return the root of the repository.
 
     The function builds every repository in its own folder. The cases run one
-    after the other. The cases never share a repository.
+    after the other. The cases never share a repository. The root working
+    directory holds the branch of the first task.
     """
     COUNTER[0] += 1
     root = TEMP / f"repo-{COUNTER[0]}"
@@ -81,30 +155,41 @@ def build_repository():
     run_git(["config", "user.name", "test"], root)
     run_git(["config", "user.email", "test@example.com"], root)
 
+    write(root / ".gitignore", f"{TASKS_RELATIVE}/\n")
     write(root / "base.txt", "base\n")
     write(root / "keep.py", "keep\n")
     run_git(["add", "-A"], root)
     run_git(["commit", "-q", "-m", "base"], root)
 
+    _, base_commit = run_git(["rev-parse", "HEAD"], root)
+
     for task_id in [FIRST, SECOND]:
-        code, _ = run_git(
-            ["worktree", "add", "-q", f".worktrees/{task_id}", "-b", f"task/{task_id}"], root
-        )
+        code, _ = run_git(["branch", f"task/{task_id}"], root)
         if code != 0:
-            raise RuntimeError(f"the worktree of the task '{task_id}' failed")
+            raise RuntimeError(f"the branch of the task '{task_id}' failed")
+        write_state(root, task_id, f"task/{task_id}", base_commit)
 
     build_task(root, FIRST, ["keep.py"], "test -f keep.py")
     build_task(root, SECOND, ["keep.py"], "test -f keep.py")
+
+    run_git(["checkout", "-q", f"task/{FIRST}"], root)
     return root
 
 
 def commit_in_task(root, task_id, files, message):
-    """Write the files in the worktree of the task and commit them."""
-    worktree = root / ".worktrees" / task_id
+    """Write the files on the branch of the task and commit them.
+
+    The function returns to the branch that the root working directory held
+    before the call.
+    """
+    _, current = run_git(["rev-parse", "--abbrev-ref", "HEAD"], root)
+    run_git(["checkout", "-q", f"task/{task_id}"], root)
     for name, text in files.items():
-        write(worktree / name, text)
-    run_git(["add", "-A"], worktree)
-    run_git(["commit", "-q", "-m", message], worktree)
+        write(root / name, text)
+    run_git(["add", "-A"], root)
+    run_git(["-c", "user.email=test@example.com", "-c", "user.name=test",
+             "commit", "-q", "-m", message], root)
+    run_git(["checkout", "-q", current], root)
 
 
 def load_cleanup(root):
@@ -112,7 +197,7 @@ def load_cleanup(root):
     spec = importlib.util.spec_from_file_location("cleanup_module", SCRIPTS / "cleanup.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    module.aisdlc.TASKS_DIR = root / "docs" / "tasks"
+    module.aisdlc.TASKS_DIR = Path(root) / TASKS_RELATIVE
     return module
 
 
@@ -176,9 +261,7 @@ def check_removes_and_commits():
     if not report["commit"]:
         errors.append("TC-04: the report holds no commit")
 
-    code, out = run_git(
-        ["ls-tree", "-r", "--name-only", f"task/{FIRST}"], root
-    )
+    code, out = run_git(["ls-tree", "-r", "--name-only", f"task/{FIRST}"], root)
     if "debug.log" in out.splitlines():
         errors.append("TC-04: the branch of the task holds the junk after the cleanup")
     if "keep.py" not in out.splitlines():
@@ -241,22 +324,22 @@ def check_trace_reports_undeclared():
     return errors
 
 
-def check_leaves_root_alone():
-    """Check TC-08. The cleanup leaves the root working directory alone."""
+def check_removes_the_junk_of_the_root():
+    """Check TC-08. The cleanup removes the junk of the root working directory."""
     errors = []
     root = build_repository()
-    write(root / "root_junk.log", "junk\n")
     commit_in_task(root, FIRST, {"debug.log": "junk\n"}, "work")
+    write(root / "root_junk.log", "junk\n")
     module = load_cleanup(root)
 
     module.run_cleanup(FIRST, root)
-    if not (root / "root_junk.log").is_file():
-        errors.append("TC-08: the cleanup removed the file of the root working directory")
+    if (root / "root_junk.log").is_file():
+        errors.append("TC-08: the cleanup kept the junk of the root working directory")
     return errors
 
 
-def check_refuses_without_worktree():
-    """Check TC-09. The cleanup refuses when the worktree of the task misses."""
+def check_refuses_without_task():
+    """Check TC-09. The cleanup refuses when the task of the repository misses."""
     errors = []
     root = build_repository()
     module = load_cleanup(root)
@@ -281,8 +364,7 @@ def check_other_task_untouched():
     if "debug.log" not in out.splitlines():
         errors.append("TC-10: the branch of the other task lost its file")
 
-    worktree = root / ".worktrees" / SECOND
-    code, content = run_git(["show", "HEAD:debug.log"], worktree)
+    code, content = run_git(["show", f"task/{SECOND}:debug.log"], root)
     if content != "junk of the second":
         errors.append("TC-10: the content of the file of the other task changed")
     return errors
@@ -309,6 +391,26 @@ def check_gate_blocks_and_passes():
     return errors
 
 
+def check_uses_the_base_commit():
+    """Check TC-13. The cleanup compares the branch of the task with the base commit."""
+    errors = []
+    root = build_repository()
+    module = load_cleanup(root)
+
+    state = module.cleanup_state(FIRST, root)
+    if not state["ready"]:
+        errors.append(f"TC-13: the cleanup is not ready. The reason: {state['reason']}")
+        return errors
+
+    _, base_commit = run_git(["rev-parse", "HEAD"], root)
+    if state["base"] != base_commit:
+        errors.append(
+            f"TC-13: the cleanup compares with '{state['base']}'. "
+            f"The test expects the base commit '{base_commit}'"
+        )
+    return errors
+
+
 def main():
     code = runner.run(
         "test-cleanup",
@@ -320,10 +422,11 @@ def main():
             check_restores_after_regression,
             check_trace_removes_check_files,
             check_trace_reports_undeclared,
-            check_leaves_root_alone,
-            check_refuses_without_worktree,
+            check_removes_the_junk_of_the_root,
+            check_refuses_without_task,
             check_other_task_untouched,
             check_gate_blocks_and_passes,
+            check_uses_the_base_commit,
         ],
         CASES,
     )

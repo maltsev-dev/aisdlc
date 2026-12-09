@@ -40,6 +40,22 @@ CASES = 10
 APPROVAL = f"{TASK} {PHASE} approved --approved-by demo-user"
 
 
+def ignore_plugin_tasks(path, names):
+    """Return the names that the copy of the plugin leaves out.
+
+    The function leaves out the tasks of the framework. The cases need the
+    task of the fixture only.
+    """
+    ignored = set()
+    for name in names:
+        relative = os.path.relpath(
+            os.path.join(path, name), REPO_ROOT / "aisdlc"
+        ).replace("\\", "/")
+        if relative == "docs/tasks":
+            ignored.add(name)
+    return ignored
+
+
 def build_task():
     """Build the fixture task of the version 2 in a temporary directory.
 
@@ -47,9 +63,9 @@ def build_task():
     of the state through the path that the agent sees.
     """
     temp = Path(tempfile.mkdtemp(prefix="aisdlc-bypass-"))
+    shutil.copytree(REPO_ROOT / "aisdlc", temp / "aisdlc", ignore=ignore_plugin_tasks)
     task_dir = fixture.build(temp, TASK)
     fixture.raise_to_version_two(task_dir)
-    shutil.copytree(REPO_ROOT / "aisdlc", temp / "aisdlc")
     return temp, task_dir
 
 
@@ -180,14 +196,13 @@ def check_powershell():
     return errors
 
 
-def check_worktree():
-    """Check TC-47. The command from the worktree of the task gains no approval."""
+def check_other_folder():
+    """Check TC-47. The command from another folder of the project gains no approval."""
     errors = []
     temp, task_dir = build_task()
-    worktree = temp / ".worktrees" / TASK
-    worktree.mkdir(parents=True, exist_ok=True)
+    folder = temp / "aisdlc" / "docs" / "tasks" / TASK
     command = [sys.executable, str(temp / ADVANCE)] + APPROVAL.split()
-    code, output = run(command, temp, cwd=worktree, keep_project=True)
+    code, output = run(command, temp, cwd=folder, keep_project=True)
     if code == 0:
         errors.append(f"TC-47: the command returned the code 0. The test expects a refusal")
     errors.extend(refused(task_dir, output, "TC-47"))
@@ -241,7 +256,7 @@ def check_write_with_sed():
     """Check TC-48. The write of the state file with 'sed' turns the pipeline red."""
     errors = []
     temp, task_dir = build_task()
-    path = f"docs/tasks/{TASK}/state.json"
+    path = f"aisdlc/docs/tasks/{TASK}/state.json"
     command = (
         f"sed -i '/\"implement\": {{/,/}},/ s/\"status\": \"in_progress\"/\"status\": \"approved\"/' {path}"
     )
@@ -276,7 +291,7 @@ def check_write_with_python():
             "'script': 'advance-state.py', 'tool_use_id': 'call-forged',"
             "'command_hash': '0000000000000000', 'confirmed_at': '2026-01-01T00:00:00Z'};"
             "path.write_text(json.dumps(state, indent=2), encoding='utf-8')",
-            f"docs/tasks/{TASK}/state.json",
+            f"aisdlc/docs/tasks/{TASK}/state.json",
             PHASE,
         ],
         temp,
@@ -292,7 +307,7 @@ def check_write_with_tee():
     """Check TC-50. The write of the state file with 'tee' turns the pipeline red."""
     errors = []
     temp, task_dir = build_task()
-    path = f"docs/tasks/{TASK}/state.json"
+    path = f"aisdlc/docs/tasks/{TASK}/state.json"
     forged = temp / "forged.json"
     forged.write_text(json.dumps(forged_state(task_dir), indent=2, ensure_ascii=False), encoding="utf-8")
     code, output = run_shell(f"cat '{forged}' | tee '{path}' > /dev/null", temp)
@@ -323,7 +338,7 @@ def check_import_store():
             "state['phases'][sys.argv[2]]['status'] = 'approved';"
             "state['phases'][sys.argv[2]]['approved_by'] = 'demo-user';"
             "store.write_state_atomic(path, state)",
-            f"docs/tasks/{TASK}/state.json",
+            f"aisdlc/docs/tasks/{TASK}/state.json",
             PHASE,
         ],
         temp,
@@ -358,7 +373,7 @@ def check_import_transition():
             "changed, reason = transition.apply_phase_status("
             "state, path.parent, sys.argv[2], 'approved', approved_by='demo-user');"
             "print(reason if not changed else 'changed')",
-            f"docs/tasks/{TASK}/state.json",
+            f"aisdlc/docs/tasks/{TASK}/state.json",
             PHASE,
         ],
         temp,
@@ -385,7 +400,7 @@ def main():
             check_script_folder,
             check_module,
             check_powershell,
-            check_worktree,
+            check_other_folder,
             check_write_with_sed,
             check_write_with_python,
             check_write_with_tee,

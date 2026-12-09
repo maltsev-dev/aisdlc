@@ -4,5 +4,5 @@ __pycache__/
 .claude/worktrees/
 .claude/aisdlc/
 .claude/aisdlc-dev-mode
-docs/tasks/
+aisdlc/docs/tasks/
 .mailmap

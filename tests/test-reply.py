@@ -29,7 +29,7 @@ CASES = 5
 
 TEMP = Path(tempfile.mkdtemp(prefix="aisdlc-test-"))
 SKIP_NAMES = {".git", ".worktrees", "__pycache__"}
-SKIP_PATHS = {".claude/aisdlc", ".claude/aisdlc-dev-mode", "docs/tasks"}
+SKIP_PATHS = {".claude/aisdlc", ".claude/aisdlc-dev-mode", "docs/tasks", "aisdlc/docs/tasks"}
 
 
 def ignore_entry(path, names):

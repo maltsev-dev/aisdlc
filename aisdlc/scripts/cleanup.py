@@ -10,13 +10,12 @@ The module runs the cleanup in four steps.
 3. The regression. The module runs the check commands again. It compares the
    result with the result of the step 1. The module brings the removed files
    back when a command fails.
-4. The trace. The module compares the snapshot of the worktree with the
-   snapshot of the step 2. It removes the files that the check commands made.
-   It reports the files that no plan declares.
+4. The trace. The module compares the snapshot of the root working directory
+   with the snapshot of the step 2. It removes the files that the check
+   commands made. It reports the files that no plan declares.
 
-The module owns the branch of the task and the worktree of the task. It
-never touches the root working directory. It never touches another task.
-It uses the standard library only.
+The module owns the branch of the task and the root working directory. It
+never touches another task. It uses the standard library only.
 """
 
 import json
@@ -114,7 +113,7 @@ def plan_steps(task_dir):
 def declared_paths(root):
     """Return the paths that the plans of the repository declare.
 
-    The function reads every file 'docs/tasks/*/06-plan.md'. A path of
+    The function reads every file 'aisdlc/docs/tasks/*/06-plan.md'. A path of
     another task stays. The function never reads the code of the project.
     """
     declared = set()
@@ -125,18 +124,18 @@ def declared_paths(root):
     return declared
 
 
-def declared_folders(declared, worktree_path):
+def declared_folders(declared, root_path):
     """Return the folders that the declared names name.
 
     A declared name names a folder when the name ends with a separator or
-    when the folder exists in the worktree of the task.
+    when the folder exists in the root working directory.
     """
     folders = set()
     for name in declared:
         if name.endswith("/"):
             folders.add(name.rstrip("/"))
             continue
-        candidate = Path(worktree_path) / name
+        candidate = Path(root_path) / name
         if candidate.is_dir():
             folders.add(name)
     return folders
@@ -174,10 +173,14 @@ def matches_junk(path, patterns):
     return False
 
 
-def added_paths(root, trunk, branch):
-    """Return the paths that the branch of the task added to the trunk."""
+def added_paths(root, base, branch):
+    """Return the paths that the branch of the task added to the base commit.
+
+    The base commit is the commit the branch of the task started from. The
+    trunk moves and the diff of the task stays the same.
+    """
     code, out, _ = worktree_store.run_git(
-        ["diff", "--name-status", "--no-renames", "--diff-filter=A", f"{trunk}...{branch}"],
+        ["diff", "--name-status", "--no-renames", "--diff-filter=A", f"{base}...{branch}"],
         cwd=root,
     )
     if code != 0:
@@ -190,10 +193,10 @@ def added_paths(root, trunk, branch):
     return paths
 
 
-def untracked_paths(worktree_path):
+def untracked_paths(root_path):
     """Return the paths that the worktree holds without a version in git."""
     code, out, _ = worktree_store.run_git(
-        ["status", "--porcelain", "--untracked-files=all"], cwd=worktree_path
+        ["status", "--porcelain", "--untracked-files=all"], cwd=root_path
     )
     if code != 0:
         return []
@@ -207,9 +210,9 @@ def untracked_paths(worktree_path):
     return paths
 
 
-def snapshot(worktree_path):
+def snapshot(root_path):
     """Return the set of the paths that the worktree holds without a version in git."""
-    return set(untracked_paths(worktree_path))
+    return set(untracked_paths(root_path))
 
 
 def shell_command(command):
@@ -234,7 +237,7 @@ def shell_command(command):
     return None
 
 
-def run_check(command, worktree_path):
+def run_check(command, root_path):
     """Run a check command in the worktree. Return the code and the output."""
     argv = shell_command(command)
     if argv is None:
@@ -242,7 +245,7 @@ def run_check(command, worktree_path):
 
     result = subprocess.run(
         argv,
-        cwd=str(worktree_path),
+        cwd=str(root_path),
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -253,7 +256,7 @@ def run_check(command, worktree_path):
     return result.returncode, (output or error)
 
 
-def run_checks(steps, extra_checks, worktree_path):
+def run_checks(steps, extra_checks, root_path):
     """Run the check commands of the plan and the extra checks of the policy.
 
     The function returns the list of the results. Every result holds the id
@@ -263,11 +266,11 @@ def run_checks(steps, extra_checks, worktree_path):
     for step in steps:
         if not step["check"]:
             continue
-        code, output = run_check(step["check"], worktree_path)
+        code, output = run_check(step["check"], root_path)
         results.append({"id": step["id"], "command": step["check"], "code": code, "output": output})
 
     for command in extra_checks:
-        code, output = run_check(command, worktree_path)
+        code, output = run_check(command, root_path)
         results.append({"id": "policy", "command": command, "code": code, "output": output})
 
     return results
@@ -278,7 +281,7 @@ def failed(results):
     return [item for item in results if item["code"] != 0]
 
 
-def remove_committed(worktree_path, paths):
+def remove_committed(root_path, paths):
     """Stage the removal of the paths from the branch of the task.
 
     The command does not commit. The branch keeps the file until the commit.
@@ -286,29 +289,29 @@ def remove_committed(worktree_path, paths):
     """
     if not paths:
         return True
-    code, _, _ = worktree_store.run_git(["rm", "-q", "-f", "--", *paths], cwd=worktree_path)
+    code, _, _ = worktree_store.run_git(["rm", "-q", "-f", "--", *paths], cwd=root_path)
     return code == 0
 
 
-def restore_committed(worktree_path, paths):
+def restore_committed(root_path, paths):
     """Bring the staged paths back to the branch of the task."""
     if not paths:
         return True
     code, _, _ = worktree_store.run_git(
-        ["restore", "--staged", "--worktree", "--", *paths], cwd=worktree_path
+        ["restore", "--staged", "--worktree", "--", *paths], cwd=root_path
     )
     return code == 0
 
 
-def commit_removal(worktree_path, message):
+def commit_removal(root_path, message):
     """Commit the staged removal. Return the hash of the commit.
 
     The function returns an empty string when the commit fails.
     """
-    code, _, _ = worktree_store.run_git(["commit", "-q", "-m", message], cwd=worktree_path)
+    code, _, _ = worktree_store.run_git(["commit", "-q", "-m", message], cwd=root_path)
     if code != 0:
         return ""
-    code, out, _ = worktree_store.run_git(["rev-parse", "HEAD"], cwd=worktree_path)
+    code, out, _ = worktree_store.run_git(["rev-parse", "HEAD"], cwd=root_path)
     return out.strip() if code == 0 else ""
 
 
@@ -323,11 +326,11 @@ class Trash:
         self.root = Path(tempfile.mkdtemp(prefix="aisdlc-cleanup-"))
         self.moved = []
 
-    def move(self, worktree_path, paths):
+    def move(self, root_path, paths):
         """Move the paths of the worktree into the trash. Return the moved paths."""
         moved = []
         for path in paths:
-            source = Path(worktree_path) / path
+            source = Path(root_path) / path
             if not source.is_file():
                 continue
             target = self.root / path
@@ -337,14 +340,14 @@ class Trash:
         self.moved.extend(moved)
         return moved
 
-    def restore(self, worktree_path):
+    def restore(self, root_path):
         """Bring the files of the trash back to the worktree. Return the paths."""
         restored = []
         for path in self.moved:
             source = self.root / path
             if not source.is_file():
                 continue
-            target = Path(worktree_path) / path
+            target = Path(root_path) / path
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(source), str(target))
             restored.append(path)
@@ -378,15 +381,17 @@ def classify(paths, declared, folders, patterns):
 def cleanup_state(task_id, root=None):
     """Return the state that the cleanup needs. Return a dict with the key 'ready'."""
     root = Path(root) if root else aisdlc.find_project_root()
-    branch = worktree_store.branch_of(task_id)
-    worktree_path = worktree_store.path_of(root, task_id)
+    task_state = aisdlc.load_state(aisdlc.TASKS_DIR / task_id) or {}
+    branch = task_state.get("branch") or worktree_store.branch_of(task_id)
+    base = task_state.get("base_commit") or worktree_store.trunk_of(root)
     trunk = worktree_store.trunk_of(root)
 
     state = {
         "ready": False,
         "root": root,
         "branch": branch,
-        "worktree_path": worktree_path,
+        "base": base,
+        "root_path": root,
         "trunk": trunk,
         "reason": "",
     }
@@ -400,8 +405,8 @@ def cleanup_state(task_id, root=None):
     if not worktree_store.ref_exists(root, branch):
         state["reason"] = f"the branch '{branch}' does not exist"
         return state
-    if not worktree_path.is_dir():
-        state["reason"] = f"the worktree '{worktree_path}' does not exist"
+    if not base or not worktree_store.commit_exists(root, base):
+        state["reason"] = "the base commit of the task does not exist"
         return state
 
     state["ready"] = True
@@ -420,8 +425,8 @@ def check_task(task_id, root=None):
 
     policy = load_policy(state["root"])
     declared = declared_paths(state["root"])
-    folders = declared_folders(declared, state["worktree_path"])
-    added = added_paths(state["root"], state["trunk"], state["branch"])
+    folders = declared_folders(declared, state["root_path"])
+    added = added_paths(state["root"], state["base"], state["branch"])
     level_one, _ = classify(added, declared, folders, policy["junk_patterns"])
 
     if level_one:
@@ -448,11 +453,11 @@ def run_cleanup(task_id, root=None):
         return report
 
     root = state["root"]
-    worktree_path = state["worktree_path"]
+    root_path = state["root_path"]
     branch = state["branch"]
     policy = load_policy(root)
     declared = declared_paths(root)
-    folders = declared_folders(declared, worktree_path)
+    folders = declared_folders(declared, root_path)
     task_dir = aisdlc.TASKS_DIR / task_id
 
     steps = plan_steps(task_dir)
@@ -460,7 +465,7 @@ def run_cleanup(task_id, root=None):
     trash = Trash()
 
     # The step 1. The baseline.
-    baseline = run_checks(steps, checks, worktree_path)
+    baseline = run_checks(steps, checks, root_path)
     broken = failed(baseline)
     report["baseline"] = baseline
     report["steps"].append(
@@ -478,8 +483,8 @@ def run_cleanup(task_id, root=None):
         return report
 
     # The step 2. The cleanup.
-    added = added_paths(root, state["trunk"], branch)
-    untracked = untracked_paths(worktree_path)
+    added = added_paths(root, state["base"], branch)
+    untracked = untracked_paths(root_path)
     committed_junk, committed_undeclared = classify(
         added, declared, folders, policy["junk_patterns"]
     )
@@ -487,7 +492,7 @@ def run_cleanup(task_id, root=None):
         untracked, declared, folders, policy["junk_patterns"]
     )
 
-    if committed_junk and not remove_committed(worktree_path, committed_junk):
+    if committed_junk and not remove_committed(root_path, committed_junk):
         report["status"] = "failed"
         report["reason"] = "the removal of the branch failed"
         report["steps"].append(
@@ -497,7 +502,7 @@ def run_cleanup(task_id, root=None):
         return report
 
     removed = list(committed_junk)
-    removed.extend(trash.move(worktree_path, worktree_junk))
+    removed.extend(trash.move(root_path, worktree_junk))
     report["removed"] = removed
     report["reported"] = sorted(committed_undeclared + worktree_undeclared)
     report["steps"].append(
@@ -510,7 +515,7 @@ def run_cleanup(task_id, root=None):
     )
 
     # The step 3. The regression.
-    after_cleanup = snapshot(worktree_path)
+    after_cleanup = snapshot(root_path)
     if not removed:
         report["steps"].append(
             {
@@ -521,15 +526,15 @@ def run_cleanup(task_id, root=None):
             }
         )
     else:
-        after = run_checks(steps, checks, worktree_path)
+        after = run_checks(steps, checks, root_path)
         broken_after = failed(after)
         report["regression"] = [
             {"command": item["command"], "id": item["id"], "code": item["code"]}
             for item in broken_after
         ]
         if broken_after:
-            restore_committed(worktree_path, committed_junk)
-            trash.restore(worktree_path)
+            restore_committed(root_path, committed_junk)
+            trash.restore(root_path)
             report["status"] = "failed"
             report["reason"] = "a check command fails after the cleanup"
             report["steps"].append(
@@ -563,7 +568,7 @@ def run_cleanup(task_id, root=None):
     # The commit waits for the result of the step 3.
     if committed_junk:
         commit = commit_removal(
-            worktree_path, f"Remove the files that the task {task_id} does not declare"
+            root_path, f"Remove the files that the task {task_id} does not declare"
         )
         if not commit:
             report["status"] = "failed"
@@ -576,12 +581,12 @@ def run_cleanup(task_id, root=None):
         report["commit"] = commit
 
     # The step 4. The trace.
-    after_checks = snapshot(worktree_path)
+    after_checks = snapshot(root_path)
     produced = sorted(after_checks - after_cleanup)
     trace_junk, trace_undeclared = classify(
         produced, declared, folders, policy["junk_patterns"]
     )
-    traced = trash.move(worktree_path, trace_junk)
+    traced = trash.move(root_path, trace_junk)
     trash.close()
     report["removed"].extend(traced)
     report["reported"] = sorted(set(report["reported"]) | set(trace_undeclared))

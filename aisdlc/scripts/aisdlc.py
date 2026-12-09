@@ -24,14 +24,17 @@ def find_project_root():
         return Path(env)
     cwd = Path.cwd()
     for candidate in [cwd, *cwd.parents]:
-        if (candidate / ".git").exists() or (candidate / "docs" / "tasks").is_dir():
+        if (candidate / ".git").exists() or (candidate / "aisdlc" / "docs" / "tasks").is_dir():
             return candidate
     return cwd
 
 
 ROOT = find_project_root()
-TASKS_DIR = ROOT / "docs" / "tasks"
+TASKS_DIR = ROOT / "aisdlc" / "docs" / "tasks"
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
+TEMPLATES_DIR = PLUGIN_ROOT / "templates"
+
+TEMPLATE_MARKER = "<!-- aisdlc:template -->"
 
 
 def ensure_project_layout():
@@ -44,6 +47,26 @@ def ensure_project_layout():
         TASKS_DIR.mkdir(parents=True, exist_ok=True)
         created.append(str(TASKS_DIR))
     return created
+
+
+def is_template(path):
+    """Return True when the file holds the marker of a template.
+
+    The template of an artifact holds no result yet. The gate of the phase
+    that follows reads the marker. A phase that holds a template blocks the
+    phase that follows it.
+    """
+    if path is None:
+        return False
+    path = Path(path)
+    if not path.is_file():
+        return False
+    return TEMPLATE_MARKER in path.read_text(encoding="utf-8", errors="replace")
+
+
+def artifact_is_template(task_dir, file_name):
+    """Return True when the artifact of the task holds a template."""
+    return is_template(Path(task_dir) / file_name)
 
 PHASES = [
     "enrich",
@@ -76,7 +99,7 @@ TERMINAL_STATUSES = ["approved", "completed", "skipped"]
 TASK_STATUSES = ["active", "blocked", "completed", "cancelled"]
 
 ARTIFACTS = {
-    "enrich": ["00-enrich.md"],
+    "enrich": ["00-context.md", "00-enrich.md"],
     "research": ["01-questions.md", "02-research.md"],
     "design": ["03-design.md"],
     "qa-plan": ["04-qa-plan.md"],
@@ -86,6 +109,7 @@ ARTIFACTS = {
 }
 
 REQUIRED_SECTIONS = {
+    "00-context.md": ["## Context", "## Source"],
     "00-enrich.md": [
         "## Goal",
         "## Constraints",

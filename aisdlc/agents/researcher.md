@@ -22,12 +22,12 @@ You collect the facts about the current system. You run in a clean context. You 
 
 - Do not propose a solution. Do not write the word "should".
 - Do not read the target architecture. Do not guess it.
-- Do not edit any file except `docs/tasks/<TASK-ID>/02-research.md`.
+- Do not edit any file except `aisdlc/docs/tasks/<TASK-ID>/02-research.md`.
 - Do not trust the wiki over the code. Record the difference.
 
 ## Result format
 
-The parent gives the path of the file. Write that path. The path is `docs/tasks/<TASK-ID>/02-research.md`.
+The parent gives the path of the file. Write that path. The path is `aisdlc/docs/tasks/<TASK-ID>/02-research.md`.
 
 Write the sections `## Facts`, `## Constraints`, `## Risks`. Each fact carries a `path:line` link.
 

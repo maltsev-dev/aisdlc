@@ -4,7 +4,7 @@ A reusable engineering workflow for coding agents. The framework defines the pha
 
 > **No agent decides on its own that the work is good enough to move on.** The transition belongs to a deterministic script, an agent reviewer, or the user.
 
-[![release](https://img.shields.io/github/tag/maltsev-dev/aisdlc?sort=semver&label=release&style=flat-square)](https://github.com/maltsev-dev/aisdlc/tags) [![CI](https://img.shields.io/github/actions/workflow/status/maltsev-dev/aisdlc/ci.yml?label=CI&style=flat-square)](https://github.com/maltsev-dev/aisdlc/actions/workflows/ci.yml) [![license](https://img.shields.io/github/license/maltsev-dev/aisdlc?style=flat-square)](https://github.com/maltsev-dev/aisdlc/blob/main/LICENSE) [![Claude Code](https://img.shields.io/badge/Claude_Code-D4A27F?style=flat-square&logo=claude&logoColor=white)](https://claude.com/claude-code) [![python](https://img.shields.io/badge/python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/) [![phases](https://img.shields.io/badge/8_phases-0F172A?style=flat-square)](aisdlc/docs/architecture/system-overview.md)
+[![release](https://img.shields.io/github/tag/maltsev-dev/aisdlc?sort=semver&label=release&style=flat-square)](https://github.com/maltsev-dev/aisdlc/tags) [![CI](https://img.shields.io/github/actions/workflow/status/maltsev-dev/aisdlc/ci.yml?label=CI&style=flat-square)](https://github.com/maltsev-dev/aisdlc/actions/workflows/ci.yml) [![license](https://img.shields.io/github/license/maltsev-dev/aisdlc?style=flat-square)](https://github.com/maltsev-dev/aisdlc/blob/main/LICENSE) [![Claude Code](https://img.shields.io/badge/Claude_Code-D4A27F?style=flat-square&logo=claude&logoColor=white)](https://claude.com/claude-code) [![python](https://img.shields.io/badge/python-3.12%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 
 ## The quick start
 
@@ -16,10 +16,11 @@ The plugin needs no dependency beyond the standard library of Python. It runs on
 
 The first task of a session:
 
-```bash
-python aisdlc/scripts/task.py new "<the request>"
-/aisdlc:route TASK-001
+```text
+/aisdlc:task
 ```
+
+The skill asks where the work happens. The user stays on the branch of the root working directory or names a new branch. The skill creates the task and starts the phase `route`. The user types no other command.
 
 ## The flow
 
@@ -29,14 +30,14 @@ flowchart LR
   subgraph Col1[" "]
     direction TB
     U(["User request"]) -->|"a new task"| R("0 Route<br/>the type and the size")
-    R -->|"HITL: confirm"| E("1 Enrich<br/>00-enrich.md · REQ")
+    R -->|"HITL: confirm"| E("1 Enrich<br/>00-context.md · 00-enrich.md · REQ")
     E -->|"HITL: confirm"| S("2 Research<br/>02-research.md · the facts")
     S -->|"script: every link"| D("3 Design<br/>03-design.md")
   end
   subgraph Col2[" "]
     direction TB
     Q("4 QA plan<br/>04-qa-plan.md · TC") -->|"script: the traceability"| P("5 Plan<br/>06-plan.md · AC and the steps")
-    P -->|"script: the phase graph"| I("6 Implement<br/>one step in a worktree")
+    P -->|"script: the phase graph"| I("6 Implement<br/>one step on the branch of the task")
     I -->|"the hooks and the CI"| V("7 Verify<br/>07-review.md")
     V -->|"an agent reviewer and the CI"| M(["The user merges the branch"])
   end
@@ -70,13 +71,35 @@ The color of a link names the owner of the check: orange is the user (HITL), blu
 
 The plugin sits in the marketplace of this repository. The command of the quick start installs it. The scope of the install decides the reach. The scope `user` gives the plugin in every project on the machine. The scope `project` gives it to everyone who works in the repository.
 
-The phase `/aisdlc:route` prepares the target project. The user runs no setup command before it. The phase runs `python aisdlc/scripts/task.py prepare-project`. The command creates `docs/tasks/` when it misses. It never overwrites a file of the target project.
+The phase `/aisdlc:route` prepares the target project. The user runs no setup command before it. The phase runs `python aisdlc/scripts/task.py prepare-project`. The command creates `aisdlc/docs/tasks/` when it misses. It never overwrites a file of the target project.
 
 The command `init` stays optional. It prepares the project and writes the launcher of the status line. The status line is a project setting. Copy the block of the section "The status line" into the settings of the target repository and point it at the `scripts/statusline.sh` of the plugin.
 
 ### The first task
 
-The reader creates a task with the script `python aisdlc/scripts/task.py new "<the request>"`. The router proposes the type and the size of the task. The user confirms the decision. Then the phase `/aisdlc:route TASK-001` runs.
+The reader runs the skill `/aisdlc:task`. The skill asks where the work happens. The user stays on the branch of the root working directory or names a new branch. The agent checks the new branch out in the root working directory. The plugin creates no worktree.
+
+The skill creates the task. The command `python aisdlc/scripts/task.py new "<the request>"` writes the directory of the task, the state file, and a template of every artifact. The id of the task follows the highest id of the project. The skill never asks for the title of the task. The phase `route` asks for the request.
+
+The skill starts the phase `route`. The router proposes the type and the size of the task. The user confirms the decision.
+
+### The documents of a task
+
+The documents of a task live in `aisdlc/docs/tasks/<TASK-ID>/` of the target project. Every task holds its state and its artifacts.
+
+| File | Meaning |
+|---|---|
+| `state.json` | The state machine. The scripts write it. |
+| `00-context.md` | The description of the user. The phase `enrich` writes it. |
+| `00-enrich.md` | The brief. The phase `enrich` writes it. |
+| `01-questions.md`, `02-research.md` | The questions and the facts of the system. |
+| `03-design.md` | The design. |
+| `04-qa-plan.md` | The test scenarios. |
+| `05-outline.md`, `06-plan.md` | The steps of the work. |
+| `06-implement.md` | The log of the implementation. |
+| `07-review.md` | The review of the change. |
+
+Every artifact exists as a template from the start. The template holds the marker `<!-- aisdlc:template -->`. The gate blocks the phase that follows when the artifact of the predecessor holds a template.
 
 ### The phase commands
 
@@ -84,14 +107,17 @@ The commands run in the order of the phases.
 
 | Command | What it does |
 |---|---|
-| `/aisdlc:route` | The router proposes the type and the size of the task. The user confirms. |
-| `/aisdlc:enrich` | The skill writes the requirement of the task. The user confirms it. |
+| `/aisdlc:task` | The skill shows the tasks of the session. It creates a task. It asks where the work happens. It starts the phase `route`. |
+| `/aisdlc:route` | The router proposes the type and the size of the task. The user confirms. The skill starts the first phase of the routing. |
+| `/aisdlc:enrich` | The skill writes the context and the brief of the task. The user confirms it. The skill starts the phase `research`. |
 | `/aisdlc:research` | The agent answers the questions of the research. The script checks every link. |
 | `/aisdlc:design` | The skill writes the design. The user approves it. |
 | `/aisdlc:qa-plan` | The agent writes the test scenarios. The traceability matrix holds no hole. |
 | `/aisdlc:plan` | The skill writes the outline and the plan. The script checks the phase graph. |
-| `/aisdlc:implement` | The skill runs one step of the plan in a worktree. The hooks and the CI check the change. |
+| `/aisdlc:implement` | The skill runs one step of the plan on the branch of the task. The hooks and the CI check the change. |
 | `/aisdlc:verify` | The script cleans the branch. The agents review the change. The CI runs the checks. |
+
+The agent starts the phase `route`, the first phase of the routing, and the phase `research`. The other phases wait for the user. The user may call any phase by hand.
 
 ### The forks
 
@@ -141,7 +167,7 @@ The router is violet. The red gate returns the task to the blue phase. The orang
 | # | Phase | Mechanism | Artifact |
 |---|---|---|---|
 | 0 | Route | skill `/aisdlc:route` | `state.json` |
-| 1 | Enrich | skill `/aisdlc:enrich` | `00-enrich.md` |
+| 1 | Enrich | skill `/aisdlc:enrich` | `00-context.md`, `00-enrich.md` |
 | 2 | Research | agent `aisdlc:researcher` | `01-questions.md`, `02-research.md` |
 | 3 | Design | skill `/aisdlc:design`, agent `aisdlc:arch-judge` | `03-design.md` |
 | 4 | QA plan | skill `/aisdlc:qa-plan`, agent `aisdlc:qa-planner` | `04-qa-plan.md` |
@@ -180,6 +206,22 @@ The router proposes. The user confirms. The script stores the decision in `state
 
 A session works on one task. The binding lives in the file `.claude/aisdlc/sessions/<session-id>.json`. Every session reads its own binding. Two sessions on two tasks show two different status lines.
 
+## The branch of the task
+
+The work happens in the root working directory on the branch of the task. The plugin creates no worktree. The user chooses the name of the branch.
+
+| Command | What it does |
+|---|---|
+| `task.py current-branch` | Prints the branch of the root working directory. |
+| `task.py branch <TASK-ID> --branch <NAME>` | Creates the branch, checks it out in the root, and records the branch and the base commit. |
+| `task.py branch <TASK-ID> --current-branch` | Keeps the branch of the root working directory. |
+| `task.py prepare <TASK-ID>` | Merges the trunk into the branch of the task before a step. |
+| `task.py sync <TASK-ID>` | Merges the trunk into the branch of the task before the review. |
+| `task.py git <TASK-ID>` | Prints the state of the branch of the task. |
+| `task.py cleanup <TASK-ID>` | Removes the junk of the branch of the task. |
+
+The state file holds the fields `branch` and `base_commit`. The cleanup and the review compare the branch of the task against the base commit. The user merges the branch of the task into the trunk. The agent never merges and never pushes.
+
 ## The status line
 
 The terminal shows the flow of the phases of the active task and the state of the session.
@@ -215,8 +257,8 @@ The list of the protected paths lives in the project: `.claude/aisdlc-policy.jso
   "protected_paths": [
     ".claude/settings.json",
     ".github/workflows/",
-    "docs/tasks/*/state.json",
-    "docs/tasks/*/04-qa-plan.md"
+    "aisdlc/docs/tasks/*/state.json",
+    "aisdlc/docs/tasks/*/04-qa-plan.md"
   ]
 }
 ```
@@ -231,3 +273,4 @@ When the gate is red, the task returns to the phase that produced the artifact. 
 - The rule that invalidates the dependent phases after a change of an approved artifact stays open.
 - The framework adds no deterministic architecture test. The rules ARCH-001 and ARCH-002 rest on the judge.
 - The plugin root holds no instruction file. The plugin loads no context of the repository. The policy reaches the agents through `aisdlc/docs/architecture/engineering-principles.md`.
+- Two tasks of one repository cannot run at the same time. The root working directory holds one branch.

@@ -104,6 +104,27 @@ def compute_phases(profile, size):
     return phases, skipped_list
 
 
+def remove_templates(task_dir, routing):
+    """Remove the templates of the phases that the routing skips.
+
+    The function removes a file only when the file holds the marker of a
+    template. A file that the phase wrote stays.
+    """
+    removed = []
+    for name in aisdlc.PHASES:
+        if name in routing["phases"]:
+            continue
+        for file_name in aisdlc.ARTIFACTS.get(name, []):
+            path = task_dir / file_name
+            if not path.is_file():
+                continue
+            if not aisdlc.is_template(path):
+                continue
+            path.unlink()
+            removed.append(file_name)
+    return removed
+
+
 def write_routing(task_dir, routing, request=""):
     """Store the routing decision in the state file and mark the skipped phases.
 
@@ -153,6 +174,7 @@ def write_routing(task_dir, routing, request=""):
     state["current_phase"] = aisdlc.ROUTE
 
     store.write_state_atomic(state_path, state)
+    remove_templates(task_dir, routing)
 
 
 def main():

@@ -4,7 +4,7 @@
 The script copies the project to a temporary directory.
 It builds the fixture task there.
 It never touches the tasks of the repository.
-It holds the cases TC-01 to TC-17 of the file. The cases of the command
+It holds the cases TC-01 to TC-22 of the file. The cases of the command
 `prepare-project` and of the command `init` carry the ids of the QA plan.
 It uses the standard library only.
 """
@@ -26,11 +26,11 @@ HOOKS = PLUGIN_ROOT / "hooks"
 
 import runner  # noqa: E402
 
-CASES = 20
+CASES = 25
 
 TEMP = Path(tempfile.mkdtemp(prefix="aisdlc-test-"))
 SKIP_NAMES = {".git", ".worktrees", "__pycache__"}
-SKIP_PATHS = {".claude/aisdlc", ".claude/aisdlc-dev-mode", "docs/tasks"}
+SKIP_PATHS = {".claude/aisdlc", ".claude/aisdlc-dev-mode", "docs/tasks", "aisdlc/docs/tasks"}
 
 
 def ignore_entry(path, names):
@@ -211,6 +211,14 @@ def check_new_task():
             f"TC-03: the task without a title holds the title '{default_state['title']}'. "
             f"The test expects '{default_state['task_id']}'"
         )
+
+    for name in ["00-context.md", "00-enrich.md", "07-review.md"]:
+        path = aisdlc.TASKS_DIR / CREATED / name
+        if not path.is_file():
+            errors.append(f"TC-03: the command created no template for the artifact '{name}'")
+            continue
+        if aisdlc.TEMPLATE_MARKER not in path.read_text(encoding="utf-8"):
+            errors.append(f"TC-03: the template '{name}' holds no marker")
 
     return errors
 
@@ -413,7 +421,7 @@ def check_project_root():
         errors.append(
             f"TC-10: the script wrote the layout outside the project. The output: {result.stdout.strip()}"
         )
-    if not (project / "docs" / "tasks").is_dir():
+    if not (project / "aisdlc" / "docs" / "tasks").is_dir():
         errors.append("TC-10: the script created no folder for the tasks in the project")
 
     shutil.rmtree(project, ignore_errors=True)
@@ -461,248 +469,342 @@ def run_task_cli(args, cwd):
     )
 
 
-def check_worktree():
-    """Check TC-12. The command creates the branch and the worktree of the task."""
+def read_state(project, task_id):
+    """Return the state of a task of the project."""
+    path = project / "aisdlc" / "docs" / "tasks" / task_id / "state.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def branch_of(project):
+    """Return the branch of the root working directory."""
+    return git_run(["rev-parse", "--abbrev-ref", "HEAD"], project).stdout.strip()
+
+
+def commit_here(project, files, message):
+    """Write the files in the root working directory and commit them."""
+    for name, text in files.items():
+        path = project / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    git_run(["add", "-A"], project)
+    git_run(["-c", "user.email=test@example.com", "-c", "user.name=test",
+             "commit", "-q", "-m", message], project)
+
+
+def commit_on_the_trunk(project, files, message):
+    """Commit the files on the trunk branch. Return to the branch of the task."""
+    branch = branch_of(project)
+    git_run(["checkout", "-q", "main"], project)
+    commit_here(project, files, message)
+    git_run(["checkout", "-q", branch], project)
+
+
+def point_at_project(project):
+    """Point the framework at the project. Return the previous root and the previous folder."""
+    previous_root = os.environ.get("CLAUDE_PROJECT_DIR")
+    previous_tasks = aisdlc.TASKS_DIR
+    os.environ["CLAUDE_PROJECT_DIR"] = str(project)
+    aisdlc.TASKS_DIR = project / "aisdlc" / "docs" / "tasks"
+    return previous_root, previous_tasks
+
+
+def restore_project(previous_root, previous_tasks):
+    """Return the framework to the previous project."""
+    if previous_root:
+        os.environ["CLAUDE_PROJECT_DIR"] = previous_root
+    else:
+        os.environ.pop("CLAUDE_PROJECT_DIR", None)
+    aisdlc.TASKS_DIR = previous_tasks
+
+
+def check_new_with_branch():
+    """Check TC-12. The command new creates the branch and checks it out in the root."""
     errors = []
     project = make_git_project()
 
-    result = run_task_cli(["new", "The task with a worktree"], project)
+    result = run_task_cli(["new", "The task with a branch", "--branch", "task/TASK-001"], project)
     if result.returncode != 0:
         shutil.rmtree(project, ignore_errors=True)
         return [f"TC-12: the command new failed ({result.stderr.strip()})"]
 
-    worktree = project / ".worktrees" / "TASK-001"
-    if not worktree.is_dir():
-        errors.append("TC-12: the command created no worktree for the task")
+    branch = branch_of(project)
+    if branch != "task/TASK-001":
+        errors.append(f"TC-12: the root holds the branch '{branch}'. The test expects 'task/TASK-001'")
 
-    check = git_run(["rev-parse", "--verify", "--quiet", "task/TASK-001"], project)
-    if check.returncode != 0:
-        errors.append("TC-12: the command created no branch for the task")
+    listing = git_run(["worktree", "list"], project).stdout.strip().splitlines()
+    if len(listing) != 1:
+        errors.append(f"TC-12: the git holds {len(listing)} worktrees. The test expects one worktree")
 
-    listing = git_run(["worktree", "list"], project)
-    if "task/TASK-001" not in listing.stdout:
-        errors.append("TC-12: the git holds no worktree for the branch of the task")
+    state = read_state(project, "TASK-001")
+    if state.get("branch") != "task/TASK-001":
+        errors.append(
+            f"TC-12: the state holds the branch '{state.get('branch')}'. "
+            "The test expects 'task/TASK-001'"
+        )
+    if not state.get("base_commit"):
+        errors.append("TC-12: the state holds no base commit")
 
-    result = run_task_cli(["worktree", "TASK-001"], project)
+    shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
+def check_new_with_current_branch():
+    """Check TC-13. The command new keeps the branch of the root working directory."""
+    errors = []
+    project = make_git_project()
+    git_run(["checkout", "-q", "-b", "feature/keep"], project)
+
+    result = run_task_cli(["new", "The task on the current branch", "--current-branch"], project)
     if result.returncode != 0:
-        errors.append(f"TC-12: the command worktree failed on the second call ({result.stderr.strip()})")
+        shutil.rmtree(project, ignore_errors=True)
+        return [f"TC-13: the command new failed ({result.stderr.strip()})"]
 
-    listing = git_run(["worktree", "list"], project)
-    if listing.stdout.count("task/TASK-001") != 1:
-        errors.append("TC-12: the second call created a second worktree for the task")
+    branch = branch_of(project)
+    if branch != "feature/keep":
+        errors.append(f"TC-13: the root holds the branch '{branch}'. The test expects 'feature/keep'")
+
+    state = read_state(project, "TASK-001")
+    if state.get("branch") != "feature/keep":
+        errors.append(
+            f"TC-13: the state holds the branch '{state.get('branch')}'. "
+            "The test expects 'feature/keep'"
+        )
+
+    shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
+def check_current_branch():
+    """Check TC-14. The command current-branch prints the branch of the root."""
+    errors = []
+    project = make_git_project()
+
+    result = run_task_cli(["current-branch"], project)
+    if result.returncode != 0:
+        shutil.rmtree(project, ignore_errors=True)
+        return [f"TC-14: the command current-branch failed ({result.stderr.strip()})"]
+
+    if result.stdout.strip() != "main":
+        errors.append(
+            f"TC-14: the command printed '{result.stdout.strip()}'. The test expects 'main'"
+        )
+
+    shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
+def check_branch_command():
+    """Check TC-15. The command branch records the branch and the base commit."""
+    errors = []
+    project = make_git_project()
+
+    result = run_task_cli(["new", "The task with a branch command"], project)
+    if result.returncode != 0:
+        shutil.rmtree(project, ignore_errors=True)
+        return [f"TC-15: the command new failed ({result.stderr.strip()})"]
+
+    result = run_task_cli(["branch", "TASK-001", "--branch", "feature/second"], project)
+    if result.returncode != 0:
+        errors.append(f"TC-15: the command branch failed ({result.stderr.strip()})")
+
+    branch = branch_of(project)
+    if branch != "feature/second":
+        errors.append(f"TC-15: the root holds the branch '{branch}'. The test expects 'feature/second'")
+
+    state = read_state(project, "TASK-001")
+    if state.get("branch") != "feature/second":
+        errors.append(
+            f"TC-15: the state holds the branch '{state.get('branch')}'. "
+            "The test expects 'feature/second'"
+        )
+    if not state.get("base_commit"):
+        errors.append("TC-15: the state holds no base commit")
+
+    result = run_task_cli(["branch", "TASK-001", "--current-branch"], project)
+    if result.returncode != 0:
+        errors.append(f"TC-15: the command branch failed ({result.stderr.strip()})")
+
+    state = read_state(project, "TASK-001")
+    if state.get("branch") != "feature/second":
+        errors.append(
+            f"TC-15: the state holds the branch '{state.get('branch')}'. "
+            "The test expects the branch of the root"
+        )
+
+    shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
+def check_removed_commands():
+    """Check TC-16. The commands worktree and ff are gone."""
+    errors = []
+    project = make_git_project()
+
+    for command in [["worktree", "TASK-001"], ["ff", "TASK-001", "some-branch"]]:
+        result = run_task_cli(command, project)
+        if result.returncode != 2:
+            errors.append(
+                f"TC-16: the command '{command[0]}' returned the code {result.returncode}. "
+                "The test expects the code 2"
+            )
 
     shutil.rmtree(project, ignore_errors=True)
     return errors
 
 
 def check_sync():
-    """Check TC-13. The command syncs the branch of the task and reports a conflict."""
+    """Check TC-17. The command syncs the branch of the task and reports a conflict."""
     errors = []
     project = make_git_project()
 
-    result = run_task_cli(["new", "The task with a conflict"], project)
+    result = run_task_cli(["new", "The task with a conflict", "--branch", "task/TASK-001"], project)
     if result.returncode != 0:
         shutil.rmtree(project, ignore_errors=True)
-        return [f"TC-13: the command new failed ({result.stderr.strip()})"]
+        return [f"TC-17: the command new failed ({result.stderr.strip()})"]
 
-    worktree = project / ".worktrees" / "TASK-001"
-
-    (project / "file.txt").write_text("trunk\n", encoding="utf-8")
-    git_run(["add", "."], project)
-    git_run(["-c", "user.email=test@example.com", "-c", "user.name=test",
-             "commit", "-q", "-m", "the trunk"], project)
-
-    (worktree / "file.txt").write_text("task\n", encoding="utf-8")
-    git_run(["add", "."], worktree)
-    git_run(["-c", "user.email=test@example.com", "-c", "user.name=test",
-             "commit", "-q", "-m", "the task"], worktree)
+    commit_on_the_trunk(project, {"file.txt": "trunk\n"}, "the trunk")
+    commit_here(project, {"file.txt": "task\n"}, "the task")
 
     result = run_task_cli(["sync", "TASK-001"], project)
     if result.returncode != 3:
         errors.append(
-            f"TC-13: the command sync returned the code {result.returncode}. The test expects the code 3"
+            f"TC-17: the command sync returned the code {result.returncode}. The test expects the code 3"
         )
     if "file.txt" not in result.stderr:
-        errors.append(f"TC-13: the command sync named no conflicted file. The output: {result.stderr.strip()}")
+        errors.append(f"TC-17: the command sync named no conflicted file. The output: {result.stderr.strip()}")
 
     result = run_task_cli(["git", "TASK-001"], project)
     if "conflict: file.txt" not in result.stdout:
-        errors.append(f"TC-13: the command git named no conflicted file. The output: {result.stdout.strip()}")
+        errors.append(f"TC-17: the command git named no conflicted file. The output: {result.stdout.strip()}")
 
     shutil.rmtree(project, ignore_errors=True)
     return errors
 
 
-def make_agent_worktree(project, name="worktree-agent-test"):
-    """Create the worktree of an agent. Return the path and the branch."""
-    path = project / ".worktrees" / name
-    git_run(["worktree", "add", "-b", name, str(path)], project)
-    return path, name
-
-
 def check_prepare():
-    """Check TC-14. The command prepare brings the worktree of the agent up to date."""
+    """Check TC-18. The command prepare merges the trunk into the branch of the task."""
     errors = []
     project = make_git_project()
 
-    result = run_task_cli(["new", "The task with a prepare"], project)
+    result = run_task_cli(["new", "The task with a prepare", "--branch", "task/TASK-001"], project)
     if result.returncode != 0:
         shutil.rmtree(project, ignore_errors=True)
-        return [f"TC-14: the command new failed ({result.stderr.strip()})"]
+        return [f"TC-18: the command new failed ({result.stderr.strip()})"]
 
-    agent_path, agent_branch = make_agent_worktree(project)
+    commit_on_the_trunk(project, {"trunk.txt": "trunk\n"}, "the trunk moves")
 
-    (project / "trunk.txt").write_text("trunk\n", encoding="utf-8")
-    git_run(["add", "."], project)
-    git_run(["-c", "user.email=test@example.com", "-c", "user.name=test",
-             "commit", "-q", "-m", "the trunk moves"], project)
-
-    environment = dict(os.environ)
-    environment.pop("CLAUDE_PROJECT_DIR", None)
-    result = subprocess.run(
-        [sys.executable, str(SCRIPTS / "task.py"), "prepare", "TASK-001"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-        cwd=str(agent_path), env=environment,
-    )
+    result = run_task_cli(["prepare", "TASK-001"], project)
     if result.returncode != 0:
-        errors.append(f"TC-14: the command prepare failed ({result.stderr.strip()})")
+        errors.append(f"TC-18: the command prepare failed ({result.stderr.strip()})")
 
-    check = git_run(["merge-base", "--is-ancestor", "main", agent_branch], project)
+    check = git_run(["merge-base", "--is-ancestor", "main", "task/TASK-001"], project)
     if check.returncode != 0:
-        errors.append("TC-14: the command prepare left the worktree of the agent behind the trunk")
+        errors.append("TC-18: the command prepare left the branch of the task behind the trunk")
 
+    git_run(["checkout", "-q", "main"], project)
     result = run_task_cli(["prepare", "TASK-001"], project)
     if result.returncode != 1:
         errors.append(
-            f"TC-14: the command prepare returned the code {result.returncode} in the root tree. "
+            f"TC-18: the command prepare returned the code {result.returncode} on the trunk. "
             "The test expects the code 1"
         )
     if "trunk" not in result.stderr:
-        errors.append(f"TC-14: the command prepare named no trunk. The output: {result.stderr.strip()}")
+        errors.append(f"TC-18: the command prepare named no trunk. The output: {result.stderr.strip()}")
 
     shutil.rmtree(project, ignore_errors=True)
     return errors
 
 
 def check_prepare_conflict():
-    """Check TC-15. The command prepare reports a conflict of the trunk against the task."""
+    """Check TC-19. The command prepare reports a conflict of the trunk against the task."""
     errors = []
     project = make_git_project()
 
-    result = run_task_cli(["new", "The task with a conflict of the prepare"], project)
+    result = run_task_cli(["new", "The task with a conflict of the prepare", "--branch", "task/TASK-001"], project)
     if result.returncode != 0:
         shutil.rmtree(project, ignore_errors=True)
-        return [f"TC-15: the command new failed ({result.stderr.strip()})"]
+        return [f"TC-19: the command new failed ({result.stderr.strip()})"]
 
-    agent_path, agent_branch = make_agent_worktree(project)
-    worktree = project / ".worktrees" / "TASK-001"
+    commit_on_the_trunk(project, {"file.txt": "trunk\n"}, "the trunk changes the file")
+    commit_here(project, {"file.txt": "task\n"}, "the task changes the file")
 
-    (project / "file.txt").write_text("trunk\n", encoding="utf-8")
-    git_run(["add", "."], project)
-    git_run(["-c", "user.email=test@example.com", "-c", "user.name=test",
-             "commit", "-q", "-m", "the trunk changes the file"], project)
-
-    (worktree / "file.txt").write_text("task\n", encoding="utf-8")
-    git_run(["add", "."], worktree)
-    git_run(["-c", "user.email=test@example.com", "-c", "user.name=test",
-             "commit", "-q", "-m", "the task changes the file"], worktree)
-
-    environment = dict(os.environ)
-    environment.pop("CLAUDE_PROJECT_DIR", None)
-    result = subprocess.run(
-        [sys.executable, str(SCRIPTS / "task.py"), "prepare", "TASK-001"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace",
-        cwd=str(agent_path), env=environment,
-    )
+    result = run_task_cli(["prepare", "TASK-001"], project)
     if result.returncode != 3:
         errors.append(
-            f"TC-15: the command prepare returned the code {result.returncode}. The test expects the code 3"
+            f"TC-19: the command prepare returned the code {result.returncode}. The test expects the code 3"
         )
     if "file.txt" not in result.stderr:
-        errors.append(f"TC-15: the command prepare named no conflicted file. The output: {result.stderr.strip()}")
+        errors.append(f"TC-19: the command prepare named no conflicted file. The output: {result.stderr.strip()}")
 
     shutil.rmtree(project, ignore_errors=True)
     return errors
 
 
 def check_gate_blocks_the_stale_branch():
-    """Check TC-16. The gate of the verify phase blocks a branch that lags behind the trunk."""
+    """Check TC-20. The gate of the verify phase blocks a branch that lags behind the trunk."""
     errors = []
     project = make_git_project()
 
-    result = run_task_cli(["new", "The task with a stale branch"], project)
+    result = run_task_cli(["new", "The task with a stale branch", "--branch", "task/TASK-001"], project)
     if result.returncode != 0:
         shutil.rmtree(project, ignore_errors=True)
-        return [f"TC-16: the command new failed ({result.stderr.strip()})"]
+        return [f"TC-20: the command new failed ({result.stderr.strip()})"]
 
-    environment = dict(os.environ)
-    environment["CLAUDE_PROJECT_DIR"] = str(project)
-    previous = os.environ.get("CLAUDE_PROJECT_DIR")
-    os.environ["CLAUDE_PROJECT_DIR"] = str(project)
+    previous_root, previous_tasks = point_at_project(project)
     try:
         blockers = phase_gate.git_blockers("TASK-001", "verify")
         if blockers:
             errors.append(
-                f"TC-16: the gate blocked a branch that holds the trunk. The blockers: {blockers}"
+                f"TC-20: the gate blocked a branch that holds the trunk. The blockers: {blockers}"
             )
 
-        (project / "trunk.txt").write_text("trunk\n", encoding="utf-8")
-        git_run(["add", "."], project)
-        git_run(["-c", "user.email=test@example.com", "-c", "user.name=test",
-                 "commit", "-q", "-m", "the trunk moves"], project)
+        commit_on_the_trunk(project, {"trunk.txt": "trunk\n"}, "the trunk moves")
 
         blockers = phase_gate.git_blockers("TASK-001", "verify")
         expected = "is behind the trunk"
         if not any(expected in blocker for blocker in blockers):
             errors.append(
-                f"TC-16: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'"
+                f"TC-20: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'"
             )
 
         result = run_task_cli(["sync", "TASK-001"], project)
         if result.returncode != 0:
-            errors.append(f"TC-16: the command sync failed ({result.stderr.strip()})")
+            errors.append(f"TC-20: the command sync failed ({result.stderr.strip()})")
 
         blockers = phase_gate.git_blockers("TASK-001", "verify")
         if blockers:
-            errors.append(f"TC-16: the gate blocked the branch after the sync. The blockers: {blockers}")
+            errors.append(f"TC-20: the gate blocked the branch after the sync. The blockers: {blockers}")
     finally:
-        if previous:
-            os.environ["CLAUDE_PROJECT_DIR"] = previous
-        else:
-            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        restore_project(previous_root, previous_tasks)
 
     shutil.rmtree(project, ignore_errors=True)
     return errors
 
 
 def check_commit_belongs_to_the_branch():
-    """Check TC-17. The state accepts only a commit that the branch of the task holds."""
+    """Check TC-21. The state accepts only a commit that the branch of the task holds."""
     errors = []
     project = make_git_project()
 
-    result = run_task_cli(["new", "The task with a commit"], project)
+    result = run_task_cli(["new", "The task with a commit", "--branch", "task/TASK-001"], project)
     if result.returncode != 0:
         shutil.rmtree(project, ignore_errors=True)
-        return [f"TC-17: the command new failed ({result.stderr.strip()})"]
+        return [f"TC-21: the command new failed ({result.stderr.strip()})"]
 
-    previous = os.environ.get("CLAUDE_PROJECT_DIR")
-    os.environ["CLAUDE_PROJECT_DIR"] = str(project)
+    previous_root, previous_tasks = point_at_project(project)
     try:
         tip = git_run(["rev-parse", "task/TASK-001"], project).stdout.strip()
         if not advance_state.commit_is_valid("TASK-001", tip):
-            errors.append("TC-17: the state rejected the commit of the branch of the task")
+            errors.append("TC-21: the state rejected the commit of the branch of the task")
 
         other = git_run(["rev-parse", "main"], project).stdout.strip()
         if other != tip and advance_state.commit_is_valid("TASK-001", other):
-            errors.append("TC-17: the state accepted a commit that the branch of the task lacks")
+            errors.append("TC-21: the state accepted a commit that the branch of the task lacks")
 
         if advance_state.commit_is_valid("TASK-001", "0000000000000000000000000000000000000000"):
-            errors.append("TC-17: the state accepted a commit that does not exist")
+            errors.append("TC-21: the state accepted a commit that does not exist")
     finally:
-        if previous:
-            os.environ["CLAUDE_PROJECT_DIR"] = previous
-        else:
-            os.environ.pop("CLAUDE_PROJECT_DIR", None)
+        restore_project(previous_root, previous_tasks)
 
     shutil.rmtree(project, ignore_errors=True)
     return errors
@@ -711,7 +813,7 @@ def check_commit_belongs_to_the_branch():
 def make_layout_project():
     """Create a project that holds the folders of the layout. Return the path."""
     project = Path(tempfile.mkdtemp(prefix="aisdlc-layout-"))
-    (project / "docs" / "tasks").mkdir(parents=True)
+    (project / "aisdlc" / "docs" / "tasks").mkdir(parents=True)
     (project / "docs" / "architecture").mkdir(parents=True)
     return project
 
@@ -728,9 +830,9 @@ def check_prepare_project():
         lines = result.stdout.strip().splitlines()
         if len(lines) != 1:
             errors.append(f"TC-03: the command printed {len(lines)} lines. The test expects one line")
-        if "docs/tasks/" not in result.stdout:
+        if "aisdlc/docs/tasks/" not in result.stdout:
             errors.append(f"TC-03: the output names no folder of the tasks. The output: {result.stdout.strip()}")
-    if not (project / "docs" / "tasks").is_dir():
+    if not (project / "aisdlc" / "docs" / "tasks").is_dir():
         errors.append("TC-03: the command created no folder for the tasks")
 
     second = run_task_cli(["prepare-project"], project)
@@ -747,7 +849,7 @@ def check_prepare_project():
         errors.append(f"TC-04: the command prepare-project failed ({result.stderr.strip()})")
     elif "the project holds the layout already" not in result.stdout:
         errors.append(f"TC-04: the output does not state that the layout exists. The output: {result.stdout.strip()}")
-    if "docs/tasks" in result.stdout:
+    if "aisdlc/docs/tasks" in result.stdout:
         errors.append(f"TC-04: the output names the folder of the tasks. The output: {result.stdout.strip()}")
 
     shutil.rmtree(project, ignore_errors=True)
@@ -779,7 +881,7 @@ def check_init_keeps_the_behaviour():
             errors.append(f"TC-15: the output holds no root of the project. The output: {result.stdout.strip()}")
         if "statusLine" not in result.stdout:
             errors.append(f"TC-15: the output holds no block of the settings. The output: {result.stdout.strip()}")
-    if not (project / "docs" / "tasks").is_dir():
+    if not (project / "aisdlc" / "docs" / "tasks").is_dir():
         errors.append("TC-15: the command init created no folder for the tasks")
     if not (project / ".claude" / "aisdlc" / "statusline.sh").is_file():
         errors.append("TC-15: the command init copied no launcher of the status line")
@@ -791,7 +893,7 @@ def check_init_keeps_the_behaviour():
 def check_current_step():
     """Check TC-20. The script finds the step that runs now in the log of the implementation."""
     errors = []
-    task_dir = Path(TEMP) / "docs" / "tasks" / FIRST_TASK
+    task_dir = Path(TEMP) / "aisdlc" / "docs" / "tasks" / FIRST_TASK
     log = task_dir / "06-implement.md"
 
     log.write_text(
@@ -835,6 +937,35 @@ def check_current_step():
     return errors
 
 
+def check_router_removes_the_templates():
+    """Check TC-22. The router removes the templates of the phases that it skips."""
+    errors = []
+    project = make_git_project()
+
+    result = run_task_cli(
+        ["new", "The task of the documentation", "--type", "docs", "--size", "medium"], project
+    )
+    if result.returncode != 0:
+        shutil.rmtree(project, ignore_errors=True)
+        return [f"TC-22: the command new failed ({result.stderr.strip()})"]
+
+    task_dir = project / "aisdlc" / "docs" / "tasks" / "TASK-001"
+    for name in ["03-design.md", "04-qa-plan.md"]:
+        if (task_dir / name).is_file():
+            errors.append(f"TC-22: the task holds the template '{name}' of a skipped phase")
+
+    for name in ["00-context.md", "00-enrich.md", "06-plan.md"]:
+        path = task_dir / name
+        if not path.is_file():
+            errors.append(f"TC-22: the task holds no template '{name}' of a phase of the routing")
+            continue
+        if aisdlc.TEMPLATE_MARKER not in path.read_text(encoding="utf-8"):
+            errors.append(f"TC-22: the template '{name}' holds no marker")
+
+    shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
 def main():
     fixture.build(TEMP, FIRST_TASK)
 
@@ -852,7 +983,11 @@ def main():
             check_list,
             check_front_matter,
             check_project_root,
-            check_worktree,
+            check_new_with_branch,
+            check_new_with_current_branch,
+            check_current_branch,
+            check_branch_command,
+            check_removed_commands,
             check_sync,
             check_prepare,
             check_prepare_conflict,
@@ -861,6 +996,7 @@ def main():
             check_prepare_project,
             check_init_keeps_the_behaviour,
             check_current_step,
+            check_router_removes_the_templates,
         ],
         CASES,
     )

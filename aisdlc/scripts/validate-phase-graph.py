@@ -92,6 +92,10 @@ def check_graph(task_dir):
         skipped.append(aisdlc.skipped_check("plan", reason))
         return errors, skipped
 
+    if aisdlc.is_template(plan_path):
+        skipped.append(aisdlc.skipped_check("plan", "the phase wrote no plan yet"))
+        return errors, skipped
+
     text = plan_path.read_text(encoding="utf-8")
     steps = parse_steps(text)
     if not steps:

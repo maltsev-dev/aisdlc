@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the phase gate against the scenarios of the QA plan.
 
-The script holds the cases TC-01 to TC-06, TC-11 to TC-14, and TC-19 to TC-23 of the fixture task.
+The script holds the cases TC-01 to TC-06, TC-11 to TC-14, and TC-19 to TC-24 of the fixture task.
 It copies the project to a temporary directory.
 It builds the fixture task there.
 It changes the state of the task for every case.
@@ -35,7 +35,7 @@ import runner  # noqa: E402
 
 TASK = fixture.TASK_ID
 
-CASES = 10
+CASES = 11
 
 spec = importlib.util.spec_from_file_location("phase_gate", SCRIPTS / "phase-gate.py")
 gate = importlib.util.module_from_spec(spec)
@@ -49,7 +49,7 @@ TEMP = None
 PRISTINE = None
 
 SKIP_NAMES = {".git", ".worktrees", "__pycache__"}
-SKIP_PATHS = {".claude/aisdlc", ".claude/aisdlc-dev-mode", "docs/tasks"}
+SKIP_PATHS = {".claude/aisdlc", ".claude/aisdlc-dev-mode", "docs/tasks", "aisdlc/docs/tasks"}
 
 
 def ignore_entry(path, names):
@@ -84,7 +84,9 @@ def prepare():
 
 def remove_other_tasks(temp):
     """Remove every task but the fixture. The validators read the other tasks."""
-    tasks_dir = temp / "docs" / "tasks"
+    tasks_dir = temp / "aisdlc" / "docs" / "tasks"
+    if not tasks_dir.is_dir():
+        return
     for task_dir in tasks_dir.iterdir():
         if task_dir.name != TASK:
             shutil.rmtree(task_dir, ignore_errors=True)
@@ -92,7 +94,7 @@ def remove_other_tasks(temp):
 
 def restore_task():
     """Copy the fixture task back. Return the path of the task."""
-    task_dir = TEMP / "docs" / "tasks" / TASK
+    task_dir = TEMP / "aisdlc" / "docs" / "tasks" / TASK
     if task_dir.is_dir():
         shutil.rmtree(task_dir)
     shutil.copytree(PRISTINE, task_dir)
@@ -181,7 +183,7 @@ def set_plan_running(state):
     state["phases"]["plan"]["status"] = "in_progress"
 
 
-def blockers_for(changes, target, remove=(), damage=()):
+def blockers_for(changes, target, remove=(), damage=(), template=()):
     """Return the blockers that the gate returns for the target phase."""
     task_dir = restore_task()
     write_state(task_dir, changes)
@@ -194,8 +196,15 @@ def blockers_for(changes, target, remove=(), damage=()):
     for name in damage:
         (task_dir / name).write_text("# The artifact is broken.\n", encoding="utf-8")
 
+    for name in template:
+        source = TEMP / "aisdlc" / "templates" / name
+        (task_dir / name).write_text(
+            source.read_text(encoding="utf-8").replace("<TASK-ID>", TASK),
+            encoding="utf-8",
+        )
+
     aisdlc.ROOT = TEMP
-    aisdlc.TASKS_DIR = TEMP / "docs" / "tasks"
+    aisdlc.TASKS_DIR = TEMP / "aisdlc" / "docs" / "tasks"
     previous = os.environ.get("CLAUDE_PROJECT_DIR")
     os.environ["CLAUDE_PROJECT_DIR"] = str(TEMP)
     try:
@@ -343,6 +352,21 @@ def check_protection():
     if code != 2:
         errors.append(f"TC-05: the hook returned the exit code {code} for a relative path. The test expects the code 2")
 
+    code = run_hook(bash, TEMP / "aisdlc" / "templates" / "00-enrich.md")
+    if code != 2:
+        errors.append(f"TC-05: the hook returned the exit code {code} for a template. The test expects the code 2")
+
+    code = run_hook(bash, TEMP / "aisdlc" / "templates" / "00-enrich.md", relative=True)
+    if code != 2:
+        errors.append(
+            f"TC-05: the hook returned the exit code {code} for a relative path of a template. "
+            "The test expects the code 2"
+        )
+
+    code = run_command_hook(bash, "echo test >> aisdlc/templates/00-enrich.md")
+    if code != 2:
+        errors.append(f"TC-05: the hook returned the exit code {code} for a shell write. The test expects the code 2")
+
     code = run_command_hook(bash, "echo test >> aisdlc/skills/route/SKILL.md")
     if code != 2:
         errors.append(f"TC-05: the hook returned the exit code {code} for a shell write. The test expects the code 2")
@@ -447,6 +471,30 @@ def check_later_skip():
     return errors
 
 
+def check_template_artifact():
+    """Check TC-24. The gate blocks a phase whose predecessor holds a template.
+
+    The gate passes when the predecessor wrote its artifact.
+    """
+    errors = []
+    remove = ["01-questions.md", "02-research.md"]
+    blockers = blockers_for(set_early, "research", remove=remove, template=["00-enrich.md"])
+    expected = "holds a template"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(
+            f"TC-24: the gate returned the blockers {blockers}. "
+            f"The test expects the blocker '{expected}'"
+        )
+
+    blockers = blockers_for(set_early, "research", remove=remove)
+    if blockers:
+        errors.append(
+            f"TC-24: the gate returned the blockers {blockers} when the predecessor wrote its artifact. "
+            "The test expects no blocker"
+        )
+    return errors
+
+
 def main():
     global TEMP, PRISTINE
 
@@ -468,6 +516,7 @@ def main():
             check_failed_validator,
             check_return,
             check_protection,
+            check_template_artifact,
         ],
         CASES,
     )

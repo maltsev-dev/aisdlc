@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Manages the branch and the worktree of a task.
+"""Manages the branch of a task.
 
-The branch `task/<TASK-ID>` holds the steps of the task. The worktree
-`.worktrees/<TASK-ID>` is its checkout. The module creates them, syncs the
-branch with the trunk branch, and reports the state of the git.
+The branch of the task holds the steps of the task. The work happens in the
+root working directory of the project. The module creates the branch, checks
+it out, syncs the branch with the trunk branch, and reports the state of the
+git.
 
 The module uses the standard library only.
 """
@@ -15,19 +16,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aisdlc  # noqa: E402
 
-WORKTREE_DIR = ".worktrees"
 LOCAL_TRUNKS = ["main", "master"]
 REMOTE_TRUNKS = ["origin/main", "origin/master"]
 
 
 def branch_of(task_id):
-    """Return the name of the branch of the task."""
+    """Return the default name of the branch of the task."""
     return f"task/{task_id}"
-
-
-def path_of(root, task_id):
-    """Return the path of the worktree of the task."""
-    return Path(root) / WORKTREE_DIR / task_id
 
 
 def run_git(args, cwd=None):
@@ -115,6 +110,12 @@ def current_branch(cwd=None):
     return out
 
 
+def head_commit(cwd=None):
+    """Return the hash of the head commit. Return an empty string when the call fails."""
+    code, out, _ = run_git(["rev-parse", "HEAD"], cwd=cwd)
+    return out.strip() if code == 0 else ""
+
+
 def has_remote(root, name="origin"):
     """Return True when the repository holds the remote."""
     code, out, _ = run_git(["remote"], cwd=root)
@@ -142,52 +143,93 @@ def conflicted_files(path):
     return [line.strip() for line in out.splitlines() if line.strip()]
 
 
-def ensure_worktree(task_id, root=None):
-    """Create the branch and the worktree of the task when they miss.
+def create_branch(name, root=None):
+    """Create the branch from the head commit when the branch misses.
 
-    The function returns a dict with the keys status, branch, path, and message.
-    The status is 'created', 'exists', 'skipped', or 'failed'.
-    The function never removes anything.
+    The function returns a dict with the keys status, branch, and message. The
+    status is 'created', 'exists', 'skipped', or 'failed'. The function never
+    removes anything.
     """
     root = Path(root) if root else aisdlc.find_project_root()
-    branch = branch_of(task_id)
-    path = path_of(root, task_id)
-    result = {"status": "", "branch": branch, "path": str(path), "message": ""}
+    result = {"status": "", "branch": name, "message": ""}
 
     if not in_git_repository(root):
         result["status"] = "skipped"
         result["message"] = "the project holds no git repository"
         return result
 
-    if path.is_dir():
+    if ref_exists(root, name):
         result["status"] = "exists"
-        result["message"] = f"the worktree '{path}' holds the branch '{branch}'"
+        result["message"] = f"the branch '{name}' exists"
         return result
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if ref_exists(root, branch):
-        code, out, error = run_git(["worktree", "add", str(path), branch], cwd=root)
-    else:
-        code, out, error = run_git(["worktree", "add", "-b", branch, str(path)], cwd=root)
-
+    code, out, error = run_git(["branch", name], cwd=root)
     if code != 0:
         result["status"] = "failed"
         result["message"] = error or out
         return result
 
     result["status"] = "created"
-    result["message"] = f"the worktree '{path}' holds the branch '{branch}'"
+    result["message"] = f"the branch '{name}' holds the head commit"
     return result
 
 
-def sync(task_id, root=None):
+def checkout(name, root=None):
+    """Check the branch out in the root working directory.
+
+    The function returns a dict with the keys status, branch, and message. The
+    status is 'checked-out', 'skipped', or 'failed'.
+    """
+    root = Path(root) if root else aisdlc.find_project_root()
+    result = {"status": "", "branch": name, "message": ""}
+
+    if not in_git_repository(root):
+        result["status"] = "skipped"
+        result["message"] = "the project holds no git repository"
+        return result
+
+    code, out, error = run_git(["checkout", name], cwd=root)
+    if code != 0:
+        result["status"] = "failed"
+        result["message"] = error or out
+        return result
+
+    result["status"] = "checked-out"
+    result["message"] = f"the root working directory holds the branch '{name}'"
+    return result
+
+
+def create_branch_checkout(name, root=None):
+    """Create the branch and check it out in the root working directory.
+
+    The function returns a dict with the keys status, branch, and message. The
+    status is 'checked-out', 'exists', 'skipped', or 'failed'.
+    """
+    root = Path(root) if root else aisdlc.find_project_root()
+    created = create_branch(name, root)
+    if created["status"] == "failed":
+        return created
+    if created["status"] == "skipped":
+        return created
+
+    checked = checkout(name, root)
+    if checked["status"] == "failed":
+        return checked
+
+    checked["status"] = "checked-out"
+    checked["message"] = f"the root working directory holds the branch '{name}'"
+    return checked
+
+
+def sync(task_id, root=None, branch=None):
     """Merge the trunk branch into the branch of the task.
 
-    The merge happens in the worktree of the task. The function returns a dict
+    The merge happens in the root working directory. The function returns a dict
     with the keys status, trunk, conflicts, and message. The status is
     'up-to-date', 'merged', 'conflict', or 'failed'.
     """
     root = Path(root) if root else aisdlc.find_project_root()
+    branch = branch or branch_of(task_id)
     result = {"status": "", "trunk": "", "conflicts": [], "message": "", "remote_ahead": 0}
 
     if not in_git_repository(root):
@@ -195,10 +237,9 @@ def sync(task_id, root=None):
         result["message"] = "the project holds no git repository"
         return result
 
-    created = ensure_worktree(task_id, root)
-    if created["status"] == "failed":
+    if not ref_exists(root, branch):
         result["status"] = "failed"
-        result["message"] = created["message"]
+        result["message"] = f"the branch '{branch}' does not exist"
         return result
 
     trunk = trunk_of(root)
@@ -211,14 +252,13 @@ def sync(task_id, root=None):
     fetch(root)
     result["remote_ahead"] = remote_ahead(root, trunk)
 
-    path = path_of(root, task_id)
-    code, out, error = run_git(["merge", "--no-edit", trunk], cwd=path)
+    code, out, error = run_git(["merge", "--no-edit", trunk], cwd=root)
     if code == 0:
         result["status"] = "up-to-date" if "Already up to date" in out else "merged"
         result["message"] = out or f"the branch of the task holds the trunk '{trunk}'"
         return result
 
-    conflicts = conflicted_files(path)
+    conflicts = conflicted_files(root)
     if conflicts:
         result["status"] = "conflict"
         result["conflicts"] = conflicts
@@ -230,23 +270,24 @@ def sync(task_id, root=None):
     return result
 
 
-def prepare(task_id, root=None, cwd=None):
-    """Bring the worktree of the agent up to date before a step.
+def prepare(task_id, root=None, cwd=None, branch=None):
+    """Bring the branch of the task up to date before a step.
 
-    The function merges the branch of the task and the trunk into the current
-    branch. It runs in the worktree of the agent. The conflict of the merge
-    stays in that worktree, so the agent resolves it where it works.
+    The function merges the trunk into the branch of the task. It runs in the
+    root working directory. The conflict of the merge stays there, so the agent
+    resolves it where it works.
 
     The function returns a dict with the keys status, trunk, conflicts, and
     message. The status is 'ready', 'merged', 'conflict', or 'failed'.
     """
     root = Path(root) if root else aisdlc.find_project_root()
     work = Path(cwd) if cwd else Path.cwd()
+    branch = branch or branch_of(task_id)
     result = {"status": "", "trunk": "", "conflicts": [], "message": "", "fetched": ""}
 
     if not in_git_repository(work):
         result["status"] = "failed"
-        result["message"] = "the worktree holds no git repository"
+        result["message"] = "the working directory holds no git repository"
         return result
 
     current = current_branch(work)
@@ -254,11 +295,10 @@ def prepare(task_id, root=None, cwd=None):
         result["status"] = "failed"
         result["message"] = (
             f"the command must not run on the trunk '{current}'. "
-            "Run it in the worktree of the agent"
+            "Check the branch of the task out first"
         )
         return result
 
-    branch = branch_of(task_id)
     if not ref_exists(work, branch):
         result["status"] = "failed"
         result["message"] = f"the branch '{branch}' does not exist"
@@ -273,33 +313,19 @@ def prepare(task_id, root=None, cwd=None):
 
     result["fetched"] = fetch(work)
 
-    code, out, error = run_git(["merge", "--ff-only", branch], cwd=work)
-    if code != 0:
-        code, out, error = run_git(["merge", "--no-edit", branch], cwd=work)
-        if code != 0:
-            conflicts = conflicted_files(work)
-            if conflicts:
-                result["status"] = "conflict"
-                result["conflicts"] = conflicts
-                result["message"] = (
-                    f"the branch '{branch}' and the worktree conflict in {len(conflicts)} file(s)"
-                )
-                return result
-            result["status"] = "failed"
-            result["message"] = error or out
-            return result
-
     code, out, error = run_git(["merge", "--no-edit", trunk], cwd=work)
     if code == 0:
         result["status"] = "ready" if "Already up to date" in out else "merged"
-        result["message"] = out or f"the worktree holds the trunk '{trunk}'"
+        result["message"] = out or f"the branch of the task holds the trunk '{trunk}'"
         return result
 
     conflicts = conflicted_files(work)
     if conflicts:
         result["status"] = "conflict"
         result["conflicts"] = conflicts
-        result["message"] = f"the trunk '{trunk}' and the task conflict in {len(conflicts)} file(s)"
+        result["message"] = (
+            f"the trunk '{trunk}' and the task conflict in {len(conflicts)} file(s)"
+        )
         return result
 
     result["status"] = "failed"
@@ -307,46 +333,18 @@ def prepare(task_id, root=None, cwd=None):
     return result
 
 
-def fast_forward(task_id, source, root=None):
-    """Move the branch of the task to the source branch.
-
-    The move must be a fast-forward. The function returns a dict with the keys
-    status and message.
-    """
-    root = Path(root) if root else aisdlc.find_project_root()
-    path = path_of(root, task_id)
-    result = {"status": "", "message": ""}
-
-    if not path.is_dir():
-        result["status"] = "failed"
-        result["message"] = f"the worktree '{path}' does not exist"
-        return result
-
-    code, out, error = run_git(["merge", "--ff-only", source], cwd=path)
-    if code != 0:
-        result["status"] = "failed"
-        result["message"] = error or out
-        return result
-
-    result["status"] = "merged"
-    result["message"] = out or f"the branch of the task holds '{source}'"
-    return result
-
-
-def state(task_id, root=None):
+def state(task_id, root=None, branch=None):
     """Return the git state of the task.
 
-    The dict holds the keys branch, path, worktree, trunk, ahead, behind,
-    conflicts, and merge_in_progress. The counts hold the commits of the branch
-    of the task against the trunk.
+    The dict holds the keys branch, root, trunk, ahead, behind, conflicts, and
+    merge_in_progress. The counts hold the commits of the branch of the task
+    against the trunk.
     """
     root = Path(root) if root else aisdlc.find_project_root()
-    branch = branch_of(task_id)
-    path = path_of(root, task_id)
+    branch = branch or branch_of(task_id)
     info = {
         "branch": branch,
-        "path": str(path),
-        "worktree": path.is_dir(),
+        "root": str(root),
         "trunk": "",
         "ahead": 0,
         "behind": 0,
@@ -365,9 +363,8 @@ def state(task_id, root=None):
         info["behind"] = commits_between(root, branch, trunk)
         info["remote_ahead"] = remote_ahead(root, trunk)
 
-    if path.is_dir():
-        info["conflicts"] = conflicted_files(path)
-        code, _, _ = run_git(["rev-parse", "--quiet", "--verify", "MERGE_HEAD"], cwd=path)
-        info["merge_in_progress"] = code == 0
+    info["conflicts"] = conflicted_files(root)
+    code, _, _ = run_git(["rev-parse", "--quiet", "--verify", "MERGE_HEAD"], cwd=root)
+    info["merge_in_progress"] = code == 0
 
     return info

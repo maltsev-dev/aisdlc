@@ -2,8 +2,9 @@
 """Builds the fixture task of the tests.
 
 The module writes a task directory with a state file and the artifacts of
-every phase. The fixture passes the validators of the framework. The tests
-build the fixture in a temporary directory. The repository holds no task.
+every phase. The task lives under `aisdlc/docs/tasks/` of the project. The
+fixture passes the validators of the framework. The tests build the fixture
+in a temporary directory. The tests never touch the tasks of the repository.
 It uses the standard library only.
 """
 
@@ -18,11 +19,30 @@ import aisdlc  # noqa: E402
 TASK_ID = "TASK-001"
 APPROVER = "demo-user"
 
+TASKS_RELATIVE = "aisdlc/docs/tasks"
+
 ARTIFACTS = [
+    (
+        "00-context.md",
+        "enrich",
+        [],
+        "approved",
+        APPROVER,
+        """# Task context
+
+## Context
+
+The user asks for a fixture task that the validators of the framework accept.
+
+## Source
+
+chat
+""",
+    ),
     (
         "00-enrich.md",
         "enrich",
-        [],
+        ["00-context.md"],
         "approved",
         APPROVER,
         """# Enrich
@@ -55,7 +75,7 @@ None.
     (
         "01-questions.md",
         "research",
-        ["00-enrich.md"],
+        ["00-context.md", "00-enrich.md"],
         "approved",
         APPROVER,
         """# Questions
@@ -69,7 +89,7 @@ None.
     (
         "02-research.md",
         "research",
-        ["00-enrich.md"],
+        ["00-context.md", "00-enrich.md"],
         "approved",
         APPROVER,
         """# Research
@@ -77,7 +97,7 @@ None.
 ## Facts
 
 - The module `aisdlc.py` holds the phase order and the artifact contract.
-- The README of the repository holds the layout of the plugin: `README.md:1`.
+- The README of the plugin holds the layout of the plugin: `README.md:1`.
 - The scripts of the framework use the standard library only.
 
 ## Constraints
@@ -248,13 +268,23 @@ The fixture covers nothing but the contract of the artifacts.
 
 PHASE_PLAN = [
     ("enrich", "00-enrich.md", "approved", [], []),
-    ("research", "02-research.md", "approved", ["00-enrich.md"], ["enrich"]),
+    ("research", "02-research.md", "approved", ["00-context.md", "00-enrich.md"], ["enrich"]),
     ("design", "03-design.md", "approved", ["02-research.md"], ["research"]),
     ("qa-plan", "04-qa-plan.md", "approved", ["03-design.md"], ["design"]),
     ("plan", "06-plan.md", "approved", ["04-qa-plan.md", "05-outline.md"], ["qa-plan"]),
     ("implement", "06-implement.md", "in_progress", ["06-plan.md"], ["plan"]),
     ("verify", "07-review.md", "pending", ["06-implement.md"], ["implement"]),
 ]
+
+PHASE_ARTIFACTS = {
+    "enrich": ["00-context.md", "00-enrich.md"],
+    "research": ["01-questions.md", "02-research.md"],
+    "design": ["03-design.md"],
+    "qa-plan": ["04-qa-plan.md"],
+    "plan": ["05-outline.md", "06-plan.md"],
+    "implement": ["06-implement.md"],
+    "verify": ["07-review.md"],
+}
 
 ROUTING_PHASES = [
     "enrich",
@@ -302,6 +332,7 @@ def build_state(task_id):
         phases[name] = {
             "status": status,
             "artifact": artifact,
+            "artifacts": list(PHASE_ARTIFACTS.get(name, [])),
             "inputs": list(inputs),
             "depends_on": list(depends),
             "approved_by": APPROVER if status == "approved" else None,
@@ -344,6 +375,8 @@ def build_state(task_id):
         "current_phase": "implement",
         "created_at": "2026-01-01",
         "updated_at": "2026-01-01",
+        "branch": f"task/{task_id}",
+        "base_commit": "",
         "phases": phases,
         "routing": {
             "type": "feature",
@@ -404,9 +437,14 @@ def raise_to_version_two(task_dir, skip=None):
     return state
 
 
+def task_dir_of(root, task_id=TASK_ID):
+    """Return the path of the task directory of the project under the root."""
+    return Path(root) / "aisdlc" / "docs" / "tasks" / task_id
+
+
 def build(root, task_id=TASK_ID):
     """Write the fixture task under the root. Return the path of the task directory."""
-    task_dir = Path(root) / "docs" / "tasks" / task_id
+    task_dir = task_dir_of(root, task_id)
     task_dir.mkdir(parents=True, exist_ok=True)
 
     (Path(root) / "README.md").write_text(

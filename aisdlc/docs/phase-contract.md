@@ -12,7 +12,7 @@ The command of the phase carries the task id. Without it, read the task of the s
 
 The phase `route` runs before the other phases. It decides the phase list of the task.
 
-The phase `route` prepares the project as its first step. The command `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prepare-project` creates the folder `docs/tasks/` when it misses. It never overwrites a file of the project.
+The phase `route` prepares the project as its first step. The command `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prepare-project` creates the folder `aisdlc/docs/tasks/` when it misses. It never overwrites a file of the project.
 
 The phase takes the text of the request. When the command of the phase carries no request, the agent asks the user for the text. The router reads the text.
 
@@ -36,6 +36,7 @@ A phase reads only the artifacts of the phases that run. A phase that the routin
 
 | The phase reads | It reads the file when | It reads nothing when |
 |---|---|---|
+| `00-context.md` | the phase `enrich` runs | the phase `enrich` is skipped |
 | `00-enrich.md` | the phase `enrich` runs | the phase `enrich` is skipped |
 | `02-research.md` | the phase `research` runs | the phase `research` is skipped |
 | `03-design.md` | the phase `design` runs | the phase `design` is skipped |
@@ -48,7 +49,7 @@ The criteria of the plan come from the QA plan. When the phase `qa-plan` is skip
 
 The title of a task holds the request of the user. The field `title` of the state file holds it. The command of the phase `route` carries the same text after the task id.
 
-The title equals the id of the task when the task holds no request. The phase `route` asks the user for the request then.
+The title equals the id of the task when the task holds no request. The phase `route` asks the user for the request then. The skill `task` never asks for the title of a task. The id of a task follows the highest id of the project.
 
 ## The header of an artifact
 
@@ -95,9 +96,13 @@ A finding that the user accepts moves to the table of the accepted findings. The
 
 ## The handover
 
-Close the phase with `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> <phase> <status> --arm-next`. The flag arms the phase that follows. The armed phase holds the status `queued`. The user starts it with the command in the line `Next`.
+Close the phase with `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> <phase> <status> --arm-next`. The flag arms the phase that follows. The armed phase holds the status `queued`.
 
-The hook `${CLAUDE_PLUGIN_ROOT}/hooks/skill-gate.py` marks the phase as running. The status `in_progress` means that the phase runs now.
+The agent starts the armed phase with the tool `Skill`. The name of the skill holds the prefix `aisdlc:`. The argument holds the task id. The user may call the phase by hand with the command in the line `Next`.
+
+The hook `${CLAUDE_PLUGIN_ROOT}/hooks/skill-gate.py` checks the gate of the phase. The hook marks the phase as running when the gate passes. The hook blocks the call when the gate fails. The status `in_progress` means that the phase runs now.
+
+The skill `task` starts the phase `route` of a new task. The skill `route` starts the first phase of the routing. The skill `enrich` starts the phase `research`. The other phases wait for the user.
 
 ## The reply
 
@@ -107,7 +112,7 @@ Reply to the user with three lines and nothing else:
     Phase: <phase> — <the status from state.json>
     Next: /aisdlc:<the next phase> <TASK-ID>
 
-The skill of the phase names the next phase and its arguments. The command of the phase `route` carries the request text after the task id. The script `reply.py` prints the last two lines. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/reply.py <TASK-ID>` and paste the two lines of the output. The agent never writes the two lines by hand.
+The skill of the phase names the next phase and its arguments. The command of the phase `route` carries the request text after the task id. The line `Next` names the phase that the agent starts next. The script `reply.py` prints the last two lines. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/reply.py <TASK-ID>` and paste the two lines of the output. The agent never writes the two lines by hand.
 
 ## The status of the phase
 

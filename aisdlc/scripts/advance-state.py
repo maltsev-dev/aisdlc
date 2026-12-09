@@ -74,7 +74,8 @@ def commit_is_valid(task_id, commit):
     root = aisdlc.find_project_root()
     if not worktree_store.in_git_repository(root):
         return True
-    branch = worktree_store.branch_of(task_id)
+    state = aisdlc.load_state(aisdlc.TASKS_DIR / task_id) or {}
+    branch = state.get("branch") or worktree_store.branch_of(task_id)
     if not worktree_store.ref_exists(root, branch):
         return True
     if not worktree_store.commit_exists(root, commit):

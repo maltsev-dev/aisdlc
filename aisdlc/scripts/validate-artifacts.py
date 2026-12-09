@@ -39,12 +39,13 @@ def check_task(task_dir):
     for phase_name, file_names in aisdlc.ARTIFACTS.items():
         phase = phases.get(phase_name, {})
         status = phase.get("status")
+        files = phase.get("artifacts") or [file_names[-1]]
 
         if status == "skipped":
             continue
 
         missing = []
-        for file_name in file_names:
+        for file_name in files:
             path = aisdlc.artifact_path(task_dir, file_name)
             if status in ["pending", "queued", "blocked", "in_progress"]:
                 if path.is_file() and path.stat().st_size == 0:
@@ -155,7 +156,7 @@ def check_sources(task_dir):
         return errors
     text = research.read_text(encoding="utf-8")
     for rel_path, line in aisdlc.SOURCE_PATTERN.findall(text):
-        target = task_dir.parent.parent.parent / rel_path
+        target = aisdlc.ROOT / rel_path
         if not target.is_file():
             errors.append(
                 f"{task_dir.name}: the source '{rel_path}' does not exist. "

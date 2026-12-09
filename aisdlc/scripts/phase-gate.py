@@ -60,10 +60,11 @@ def git_blockers(task_id, target):
     if not worktree_store.in_git_repository(root):
         return blockers
 
-    branch = worktree_store.branch_of(task_id)
+    state = aisdlc.load_state(aisdlc.TASKS_DIR / task_id) or {}
+    branch = state.get("branch") or worktree_store.branch_of(task_id)
     if not worktree_store.ref_exists(root, branch):
         blockers.append(
-            f"the branch '{branch}' does not exist. Run 'task.py worktree {task_id}'"
+            f"the branch '{branch}' does not exist. Run 'task.py new --branch {branch}'"
         )
         return blockers
 
@@ -132,13 +133,22 @@ def check_transition(task_id, target):
     for name in previous_phases:
         if not aisdlc.artifact_must_exist(state, name):
             continue
-        for file_name in aisdlc.ARTIFACTS.get(name, []):
+        record = phases.get(name, {}) or {}
+        files = record.get("artifacts") or aisdlc.ARTIFACTS.get(name, [])
+        for file_name in files:
             path = aisdlc.artifact_path(task_dir, file_name)
             if not path.is_file():
                 blockers.append(
                     f"the file '{file_name}' of the phase '{name}' is missing. "
                     f"The rule: the phase '{name}' runs before the phase '{target}'. "
                     f"Its artifact must exist"
+                )
+                continue
+            if aisdlc.is_template(path):
+                blockers.append(
+                    f"the file '{file_name}' of the phase '{name}' holds a template. "
+                    f"The rule: the phase '{name}' runs before the phase '{target}'. "
+                    f"The phase must write its artifact"
                 )
 
     failed, errors, skipped = run_all_validators()

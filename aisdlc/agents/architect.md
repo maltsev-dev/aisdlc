@@ -29,7 +29,7 @@ You design the change. You show how the feature fits the existing system.
 
 ## Result format
 
-The parent gives the path of the file. Write that path. The path is `docs/tasks/<TASK-ID>/03-design.md`.
+The parent gives the path of the file. Write that path. The path is `aisdlc/docs/tasks/<TASK-ID>/03-design.md`.
 
 Write the sections `## Current state`, `## Target state`, `## Diagrams`, `## Contracts`, `## Decisions`, `## Open questions`. Keep the text near 200 lines.
 

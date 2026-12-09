@@ -146,7 +146,7 @@ def check_request_becomes_the_title():
         if result.returncode != 0:
             return [f"TC-06: the script route-task failed ({result.stderr.strip()})"]
 
-        state_path = Path(temp) / "docs" / "tasks" / "TASK-001" / "state.json"
+        state_path = Path(temp) / "aisdlc" / "docs" / "tasks" / "TASK-001" / "state.json"
         state = json.loads(state_path.read_text(encoding="utf-8"))
         if state.get("title") != "fix the login crash":
             errors.append(

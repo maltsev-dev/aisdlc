@@ -6,7 +6,7 @@
 
 **Context:** The next phase needs a stable input. The chat history is not stable.
 
-**Decision:** Each phase writes one artifact file. The file number marks the phase order. The artifact holds a front-matter with the phase, the task, the inputs, the status, and the approver.
+**Decision:** Each phase writes one artifact file. The file number marks the phase order. The artifact holds a front-matter with the phase, the task, the inputs, the status, and the approver. The phase `enrich` writes two files. The record ADR-0023 names that exception and the reason of it.
 
 **Consequences:** The pipeline restarts from the files. The phases run in parallel and compare their results.
 
@@ -36,7 +36,7 @@
 
 **Context:** The scripts run on every agent event.
 
-**Decision:** The scripts read the repository and write the task state. They never write outside `docs/tasks/`. They never open a network connection.
+**Decision:** The scripts read the repository and write the task state. They never write outside `aisdlc/docs/tasks/`. They never open a network connection. The script of the cleanup writes in the root working directory and in a temporary folder outside the repository. The record ADR-0013 names that exception.
 
 **Consequences:** The blast radius of a bug in a script stays inside the task state.
 
@@ -82,7 +82,7 @@
 
 ## ADR-0009: The implementation runs in a worktree
 
-**Status:** accepted
+**Status:** superseded by ADR-0020
 
 **Context:** A long implementation touches many files. The main working directory must stay clean.
 
@@ -106,7 +106,7 @@
 
 **Context:** The handover marked the next phase as `in_progress` before the user started it. The footer then read `Phase: design - in_progress` and `Next: /aisdlc:design`. The two lines contradicted each other.
 
-**Decision:** The status `queued` means that the phase is armed. The phase waits for its trigger. The script `advance-state.py` arms the next phase with the flag `--arm-next`. The hook `skill-gate.py` marks the phase as running when the trigger fires. The script `reply.py` prints the two lines of the footer. The agent pastes the output of the script.
+**Decision:** The status `queued` means that the phase is armed. The phase waits for its trigger. The script `advance-state.py` arms the next phase with the flag `--arm-next`. The hook `skill-gate.py` marks the phase as running when the trigger fires. The script `reply.py` prints the two lines of the footer. The agent pastes the output of the script. The record ADR-0022 names the trigger of the phase that the agent starts.
 
 **Consequences:** The two lines of the footer always agree. The status `in_progress` means that the phase runs now. The script holds the truth about the next command.
 
@@ -116,19 +116,19 @@
 
 **Context:** The trunk moves while a task runs. The branch of the task drifts from it. The conflict grows with every step. The merge at the end meets a conflict that the task could have avoided. The conflict of the trunk against the work of the task needs the context of the task. The user has no such context at the end of the task.
 
-**Decision:** The command `task.py prepare <TASK-ID>` merges the branch `task/<TASK-ID>` and the trunk into the worktree of the agent. The agent runs the command before the step. The conflict stays in the worktree of the agent, so the agent resolves it where it works. The parent moves the branch of the task to the branch of the agent with the command `task.py ff`. The move carries the trunk into the branch of the task. The command `task.py sync <TASK-ID>` merges the trunk into the branch of the task before the review. The gate of the phase `verify` blocks a branch that lags behind the trunk. The user merges the branch of the task into the trunk. The agent never pushes. The command `task.py git <TASK-ID>` reads the state of the branch from the git. The file of the task holds no copy of that state.
+**Decision:** The command `task.py prepare <TASK-ID>` merges the trunk into the branch of the task in the root working directory. The agent runs the command before the step. The conflict stays in the root working directory, so the agent resolves it where it works. The agent commits on the branch of the task. The command `task.py ff` goes away. The command `task.py sync <TASK-ID>` merges the trunk into the branch of the task before the review. The gate of the phase `verify` blocks a branch that lags behind the trunk. The user merges the branch of the task into the trunk. The agent never pushes. The command `task.py git <TASK-ID>` reads the state of the branch from the git. The file of the task holds no copy of that state.
 
-**Consequences:** The step of the agent stands on the current trunk. The branch of the task follows the trunk after every step. The conflict of the trunk meets the agent, not the user. The review reads a branch that holds the trunk. The merge of the user is a fast-forward when the trunk stands still. The state of the branch never drifts from the git.
+**Consequences:** The step of the agent stands on the current trunk. The branch of the task holds the trunk after every step. The conflict of the trunk meets the agent, not the user. The review reads a branch that holds the trunk. The merge of the user is a fast-forward when the trunk stands still. The state of the branch never drifts from the git.
 
 ## ADR-0013: The cleanup of the task owns only the branch of the task
 
 **Status:** accepted
 
-**Context:** An implementation leaves files that must not reach master. The files are logs, cache folders, scratch scripts, and experiment files. The branch `task/<TASK-ID>` is the only path from an implementation to master. The rule "the diff holds no unrelated change" lives in the prompt of the implementer, and a model reads it. The root working directory holds the work of every window. A file of another task may sit there at the same time.
+**Context:** An implementation leaves files that must not reach master. The files are logs, cache folders, scratch scripts, and experiment files. The branch of the task is the only path from an implementation to master. The rule "the diff holds no unrelated change" lives in the prompt of the implementer, and a model reads it. The root working directory holds the branch of the task. A file of another task may sit there at the same time.
 
-**Decision:** The command `task.py cleanup <TASK-ID>` runs the cleanup in four steps. The step 1 runs the check commands of the plan. The step 2 removes the junk of the branch and of the worktree of the task. The step 3 runs the check commands again and brings the removed files back when a command fails. The step 4 removes the files that the check commands made and reports the files that no plan declares. The script removes a file only when the branch of the task added it, when the name matches a junk pattern, and when no plan of the repository declares it. The script never touches the root working directory. The script never touches another branch and never touches another worktree. The script writes outside the task directories. It writes only in the worktree of the task and in a temporary folder outside the repository. The script never merges a branch and never pushes.
+**Decision:** The command `task.py cleanup <TASK-ID>` runs the cleanup in four steps. The step 1 runs the check commands of the plan. The step 2 removes the junk of the branch and of the root working directory. The step 3 runs the check commands again and brings the removed files back when a command fails. The step 4 removes the files that the check commands made and reports the files that no plan declares. The script removes a file only when the branch of the task added it since the base commit of the task, when the name matches a junk pattern, and when no plan of the repository declares it. The script never touches another branch. The script writes outside the task directories. It writes only in the root working directory and in a temporary folder outside the repository. The script never merges a branch and never pushes.
 
-**Consequences:** The junk of a task never reaches master. The cleanup of one task never touches the work of another task. The removal waits for the check commands, so the cleanup cannot break the task. The amendment of ADR-0004 names the worktree of the task as the second place that a script writes.
+**Consequences:** The junk of a task never reaches master. The cleanup of one task never touches the branch of another task. The removal waits for the check commands, so the cleanup cannot break the task. The amendment of ADR-0004 names the root working directory as the second place that a script writes.
 
 ## ADR-0014: The phase route prepares the project and the map of the paths
 
@@ -188,7 +188,7 @@ The hook writes the id of the call into the journal of the request and into the 
 
 The module `runner.py` holds the rule of the suites of the tests. The number of the executed cases must match the number of the declared cases. A suite that declares a count that it does not run fails. The count of the message of a suite comes from the list of the cases.
 
-**Consequences:** The rule of the approval holds against the accidental write and against the ordinary bypass. The script refuses the status. The import of the module `transition` refuses the status. The import of the module `store` refuses the write. The command of the shell, of the module, and of the folder of the scripts refuses the status. The command of the worktree refuses the status. The suite `tests/test-approval-bypass.py` holds the cases of these paths.
+**Consequences:** The rule of the approval holds against the accidental write and against the ordinary bypass. The script refuses the status. The import of the module `transition` refuses the status. The import of the module `store` refuses the write. The command of the shell, of the module, and of the folder of the scripts refuses the status. The command of the task refuses the status. The suite `tests/test-approval-bypass.py` holds the cases of these paths.
 
 The rule does not hold against a hostile agent. The agent works as the user and reads every file of the user, so a key and a signature give nothing. A hostile agent that writes the state file and forges the record of the confirmation leaves a trace in the journal, and the check of the pipeline fails. The framework gives the detection after the fact and not the prevention. The record ADR-0016 keeps its meaning: the framework proves that the user was asked and not that the user said yes.
 
@@ -202,8 +202,58 @@ The harness 2.1.339 opens the dialog of the permission in the mode `default` and
 
 The user read the file and saw no use. The map of a new project holds the template of the plugin, and the rows of the template name the paths of another project. The hook of the quick checks applied the rows of the template to the paths of the project of the user, because the hook read the rows of the file without a check of the marker. No agent of the plugin reads the file. The class of a path never reached an agent and never reached a gate. The file took a place in the worktree of every task and a question of the user in the first phase of every project.
 
-**Decision:** The framework holds no map of the paths of the project. The command `task.py prepare-project` creates the folder `docs/tasks/` only. The module `aisdlc` holds no constant of the map and no function that reads it. The gate of a phase holds no blocker of the map. The hook of the quick checks prints no class of a path. The phase `route` asks the user for the text of the request and for the type and the size. The plugin holds no template of the map. The repository of the framework holds no map of its paths.
+**Decision:** The framework holds no map of the paths of the project. The command `task.py prepare-project` creates the folder `aisdlc/docs/tasks/` only. The module `aisdlc` holds no constant of the map and no function that reads it. The gate of a phase holds no blocker of the map. The hook of the quick checks prints no class of a path. The phase `route` asks the user for the text of the request and for the type and the size. The plugin holds no template of the map. The repository of the framework holds no map of its paths.
 
 The record ADR-0014 keeps its wording. The amendment of the rule ADR-0004 removes the map from the list of the places that a script writes. The file `docs/architecture/domain-map.md` of a project that used the plugin holds no meaning. The user may delete it.
 
-**Consequences:** The first phase of a project asks one question fewer. The gate of a phase blocks only the moves that the state forbids. The file `docs/architecture/domain-map.md` never enters a worktree. The review of a pull request holds no level from the class of a path. The user reviews every pull request of the paths that the exceptions of the rules name.
+**Consequences:** The first phase of a project asks one question fewer. The gate of a phase blocks only the moves that the state forbids. The file `docs/architecture/domain-map.md` never enters the directory of a task. The review of a pull request holds no level from the class of a path. The user reviews every pull request of the paths that the exceptions of the rules name.
+
+## ADR-0020: The user chooses the branch of the task
+
+**Status:** accepted
+
+**Context:** The framework created the branch `task/<TASK-ID>` and the worktree `.worktrees/<TASK-ID>` on its own. The user never saw the decision. The commits of the task landed in a folder that the user did not open. The user asked for a checkout in the root working directory.
+
+**Decision:** The skill `task` asks where the work happens. The user stays on the branch of the root working directory or names a new branch. The agent checks the new branch out in the root working directory. The plugin creates no worktree. The command `task.py current-branch` prints the branch of the root. The command `task.py branch <TASK-ID> --branch <NAME>` records the branch and the base commit in the state file. The state of the task holds the optional fields `branch` and `base_commit`. The base commit is the commit the branch started from. The cleanup and the review compare the branch of the task against the base commit. The command `task.py worktree` and the command `task.py ff` go away. The script `aisdlc/scripts/create-worktree.sh` goes away. The module `aisdlc/scripts/worktree.py` keeps the helpers of the git. The agent `aisdlc:implementer` works in the root working directory and commits on the branch of the task.
+
+**Consequences:** The work happens where the user looks. The user sees every commit. The branch of the task carries the name that the user chose. Two tasks of one repository cannot run at the same time. The user needs a second clone for the second task. The review reads the work of the task only, because the diff starts at the base commit.
+
+## ADR-0021: The documents of a task live in `aisdlc/docs/tasks/`
+
+**Status:** accepted
+
+**Context:** The framework wrote the documents of a task into the folder `docs/tasks/` of the project. The folder `docs/` of the project holds the documents of the project. The plugin and the project used the same name for two different things.
+
+**Decision:** The documents of a task live in `aisdlc/docs/tasks/<TASK-ID>/` of the project root. The constant `TASKS_DIR` of the module `aisdlc` names that path. The function `find_project_root` looks for the folder `aisdlc/docs/tasks` beside the folder `.git`. The command `task.py prepare-project` creates `aisdlc/docs/tasks/`. The hook `protect-paths.py` reads the same folder. The policy of the project names the protected paths of the tasks with the new path.
+
+**Consequences:** The project keeps its own `docs/` for its own documents. The path of the plugin and the path of the project read the same. The folder `aisdlc/docs/tasks/` never enters the git of the repository of the framework. Every rule that named a path of a task changes with it.
+
+## ADR-0022: The agent starts the next phase
+
+**Status:** accepted
+
+**Context:** The task stopped at every phase. The user typed the command of the next phase by hand. The handover marked the next phase as armed, and the user had to notice it and read it.
+
+**Decision:** The flag `disable-model-invocation` comes off every phase skill. The flag stays on the skill `task`. The skill `task` starts the phase `route` of a new task. The skill `route` starts the first phase of the routing. The skill `enrich` starts the phase `research`. The other phases wait for the user. The skill calls the tool `Skill` with the name of the skill of the next phase and the task id. The hook `skill-gate.py` checks the gate of the phase before it runs. The agent starts a phase. The agent never approves a phase.
+
+**Consequences:** The user types no command to move the task forward. The gate still blocks every phase that the state forbids. The user sees the block in the chat. The harness asks the user for the permission of the call. The project may allow the skills of the plugin in the file `.claude/settings.json`.
+
+## ADR-0023: The phase enrich holds the context of the user
+
+**Status:** accepted
+
+**Context:** The user described the task in the chat of the first phase. The agent asked the questions one by one. The description of the user lived in the chat and it was lost after the phase. The research phase knew the brief and not the words of the user.
+
+**Decision:** The phase `enrich` writes two files. The file `00-context.md` holds the context of the user. The section `## Context` holds the text. The section `## Source` holds the path of the file, or the word `chat`. The file `00-enrich.md` holds the brief. The phase `research` reads the context before the brief. The agent prepares the questions from the context and asks them all in one message. The agent gives a recommended answer with every question.
+
+**Consequences:** The chain from the requirement to the criterion to the scenario stays. The context of the user survives the phase. The brief of a task without the context holds the acceptance criteria only. The validator of the artifacts checks the sections of the context file.
+
+## ADR-0024: The artifacts exist as templates from the start
+
+**Status:** accepted
+
+**Context:** The task directory held the state file and the artifacts of the phases that ran. A phase that did not run left no file. The reader of the task directory could not tell which artifacts the task still owed.
+
+**Decision:** The command `task.py new` writes the directory of the task, the state file, and a template of every artifact of the framework. The templates live in the folder `aisdlc/templates/`. One file per artifact. The file carries the same name as the artifact. The template holds the front matter of the phase, the sections that the validator requires, and the marker `<!-- aisdlc:template -->`. The gate blocks the phase that follows when the artifact of the predecessor holds a template. The phase `route` removes the templates of the phases that the routing skips.
+
+**Consequences:** The task directory shows the artifacts that the task owes. A template never counts as a written artifact. The validator reads a template as a draft. The contract of the sections changes, so the templates change with it. The script `tests/validate-plugin.py` checks that they match.

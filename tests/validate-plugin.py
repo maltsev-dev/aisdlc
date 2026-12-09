@@ -3,9 +3,9 @@
 
 The script checks the fields of the manifest, the paths of the components, and
 the front matter of every skill. It checks that every agent names the rules of
-its role. It checks that the template of the map of the paths starts with the
-marker of the constant. It checks that the skill of the route holds the same
-marker. It uses the standard library only.
+its role. It checks that every artifact of the framework owns a template and
+that the template holds the sections of the contract. It checks the fields of
+the schema of the state. It uses the standard library only.
 """
 
 import json
@@ -30,6 +30,9 @@ SKILL_FIELDS = ["name", "description"]
 PRINCIPLES_DIR = PLUGIN_ROOT / "docs" / "architecture" / "principles"
 PRINCIPLES_MAPPING = PLUGIN_ROOT / "docs" / "architecture" / "principles-roles.json"
 ROLE_PATTERN = re.compile(r"principles/([a-z-]+)\.md")
+TEMPLATES_DIR = PLUGIN_ROOT / "templates"
+STATE_SCHEMA = PLUGIN_ROOT / "schemas" / "state.schema.json"
+STATE_FIELDS = ["branch", "base_commit"]
 
 
 def check_manifest():
@@ -156,8 +159,92 @@ def check_principles():
     return errors
 
 
+def check_templates():
+    """Return the errors of the templates of the artifacts.
+
+    Every artifact of the framework owns a template. The template holds the
+    marker of a template and the sections that the contract requires.
+    """
+    errors = []
+    artifacts = []
+    for files in aisdlc.ARTIFACTS.values():
+        for file_name in files:
+            artifacts.append(file_name)
+            path = TEMPLATES_DIR / file_name
+            if not path.is_file():
+                errors.append(f"the template of the artifact '{file_name}' is missing at {path}")
+                continue
+
+            text = path.read_text(encoding="utf-8")
+            if aisdlc.TEMPLATE_MARKER not in text:
+                errors.append(
+                    f"the template '{file_name}' holds no marker. "
+                    f"The rule: a template holds the marker '{aisdlc.TEMPLATE_MARKER}'"
+                )
+
+            sections = aisdlc.find_sections(text)
+            for required in aisdlc.REQUIRED_SECTIONS.get(file_name, []):
+                if required not in sections:
+                    errors.append(
+                        f"the template '{file_name}' lacks '{required}'. "
+                        "The rule: the template holds the sections of the contract"
+                    )
+
+            meta = aisdlc.read_front_matter(path)
+            if not meta:
+                errors.append(f"the template '{file_name}' has no front matter")
+                continue
+            if meta.get("status") != "draft":
+                errors.append(
+                    f"the template '{file_name}' holds the status '{meta.get('status')}'. "
+                    "The rule: a template holds the status 'draft'"
+                )
+            if meta.get("approved_by") != "null":
+                errors.append(
+                    f"the template '{file_name}' holds the approved_by '{meta.get('approved_by')}'. "
+                    "The rule: a template holds the approver 'null'"
+                )
+
+    if TEMPLATES_DIR.is_dir():
+        for path in sorted(TEMPLATES_DIR.glob("*.md")):
+            if path.name not in artifacts:
+                errors.append(
+                    f"the template '{path.name}' owns no artifact. "
+                    "The rule: every template belongs to an artifact of the framework"
+                )
+
+    return errors
+
+
+def check_state_schema():
+    """Return the errors of the schema of the state."""
+    errors = []
+    if not STATE_SCHEMA.is_file():
+        return [f"the schema of the state is missing at {STATE_SCHEMA}"]
+
+    try:
+        schema = json.loads(STATE_SCHEMA.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"the schema of the state is invalid JSON ({exc})"]
+
+    properties = schema.get("properties") or {}
+    for field in STATE_FIELDS:
+        if field not in properties:
+            errors.append(
+                f"the schema of the state lacks the property '{field}'. "
+                "The rule: the state holds the branch and the base commit"
+            )
+    return errors
+
+
 def main():
-    errors = check_manifest() + check_components() + check_principles()
+    errors = (
+        check_manifest()
+        + check_components()
+        + check_principles()
+        + check_templates()
+        + check_state_schema()
+    )
 
     for error in errors:
         print(f"ERROR: {error}")

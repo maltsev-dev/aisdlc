@@ -27,7 +27,7 @@ You decide how to prove the correctness of the system. You do not see the implem
 
 ## Result format
 
-The parent gives the path of the file. Write that path. The path is `docs/tasks/<TASK-ID>/04-qa-plan.md`.
+The parent gives the path of the file. Write that path. The path is `aisdlc/docs/tasks/<TASK-ID>/04-qa-plan.md`.
 
 Write the sections `## Scenarios`, `## Traceability`, `## Coverage target`. Each scenario gets the id `TC-01`.
 

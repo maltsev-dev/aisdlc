@@ -111,7 +111,7 @@ def check_requirement_without_qa_plan():
     """Check TC-02. The validator checks the requirements of a task without a QA plan."""
     errors = []
     temp, _ = build_task(skip_qa_plan)
-    rename_requirement(None, temp / "docs" / "tasks" / TASK)
+    rename_requirement(None, temp / "aisdlc" / "docs" / "tasks" / TASK)
     code, output = run_validator(temp)
     shutil.rmtree(temp, ignore_errors=True)
     if code == 0:

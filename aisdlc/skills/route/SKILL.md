@@ -1,7 +1,6 @@
 ---
 name: route
 description: Determine the task type and the phase sequence. Run it before the first phase.
-disable-model-invocation: true
 argument-hint: "<TASK-ID> [the request]"
 ---
 
@@ -22,7 +21,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/operator.md` for the ru
 ## Steps
 
 1. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/task.py prepare-project`. Report the result of the command. Report a failure of the command. The skill tells the user that the project is prepared only when the command succeeds.
-2. Take the request text from the task. Read it from the field `title` of `docs/tasks/<TASK-ID>/state.json`. The title holds the request. The command of the phase carries the same text.
+2. Take the request text from the task. Read it from the field `title` of `aisdlc/docs/tasks/<TASK-ID>/state.json`. The title holds the request. The command of the phase carries the same text.
    - The title holds a real request → use it.
    - The title equals the id of the task, for example `TASK-001` → the task holds no request. Ask the user for the request text with the tool `AskUserQuestion`. Give the recommended answer.
    - Never run the router with an empty request. The router classifies the empty text as the type `feature` and the size `medium`. The answer is wrong.
@@ -32,6 +31,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/operator.md` for the ru
 6. Run the router with `--write` and the same `--text`. The script stores the decision and marks the skipped phases. The script stores the request text as the title of the task when the title holds no request. The agent never writes the state file.
 7. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> route approved --approved-by <name> --arm-next`. The flag arms the first phase of the routing.
 8. Report the phase list and the next call.
+9. Start the next phase: call the tool `Skill` with the skill of the first phase of the routing and the argument `<TASK-ID>`. The hook `skill-gate.py` checks the gate. The hook blocks the call when the gate fails. The user may call the phase by hand.
 
 ## The state
 

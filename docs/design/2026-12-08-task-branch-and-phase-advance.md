@@ -1,7 +1,7 @@
 # Design: the branch of the task, the automatic advance, and the context of the user
 
 **Date:** 2026-12-08
-**Status:** draft, waiting for the approval of the user
+**Status:** approved by the user on 2026-12-09
 **Scope:** the plugin of the framework. The task CLI, the worktree module, the cleanup, the phase gate, the state schema, the skills, the tests, the knowledge base.
 
 ## Intent

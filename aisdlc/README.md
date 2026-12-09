@@ -29,6 +29,7 @@ The scope `user` gives the plugin in every project of the machine. The scope `pr
 | The hooks | `hooks/hooks.json` | The gate, the quick checks, the report of the session |
 | The scripts | `scripts/` | The state machine, the validators, the router, the tasks, the sessions, the status line |
 | The profiles | `profiles/` | The task types of the router |
+| The templates | `templates/` | The empty form of every artifact |
 | The state schema | `schemas/state.schema.json` | The contract of the state file |
 | The policy | `docs/architecture/` | The rules of the agents and the knowledge base of the framework |
 
@@ -38,7 +39,8 @@ The scope `user` gives the plugin in every project of the machine. The scope `pr
 |---|---|
 | Python 3.9 or later | The hooks find `python3` or `python`. The scripts use the standard library only |
 | A POSIX shell | The hooks run with `sh` on macOS and Linux and with Git Bash on Windows |
-| The folder `docs/tasks/` in the target project | The phase `route` creates the folder |
+| A git repository | The work happens on the branch of the task in the root working directory |
+| The folder `aisdlc/docs/tasks/` in the target project | The phase `route` creates the folder |
 
 ## The setup
 
@@ -54,7 +56,7 @@ The command creates:
 
 | Path | Content |
 |---|---|
-| `docs/tasks/` | The folder of the tasks. Every task holds its state and its artifacts |
+| `aisdlc/docs/tasks/` | The folder of the tasks. Every task holds its state and its artifacts |
 
 The command creates a path only when the path misses. It never overwrites a file of the project.
 
@@ -81,6 +83,31 @@ The tasks and the artifacts stay in the project of the user. The folder of the p
 /aisdlc:implement TASK-001 S1    one step of the plan
 /aisdlc:verify TASK-001          the review of the change
 ```
+
+The skill `task` starts the phase `route`. The skill `route` starts the first phase of the routing. The skill `enrich` starts the phase `research`. The other phases wait for the user. The agent calls the tool `Skill` with the name of the next phase.
+
+## The branch of the task
+
+The work happens in the root working directory on the branch of the task. The plugin creates no worktree.
+
+The skill `task` asks where the work happens. The user stays on the branch of the root working directory or names a new branch. The agent checks the new branch out in the root working directory.
+
+```bash
+python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" current-branch
+python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" branch TASK-001 --branch "task/TASK-001"
+```
+
+The command records the branch and the base commit in the state file. The cleanup and the review compare the branch of the task against the base commit.
+
+## The documents of a task
+
+The command `task.py new` writes the directory of the task, the state file, and a template of every artifact.
+
+```bash
+python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" new "<the request>"
+```
+
+The directory of the task lives in `aisdlc/docs/tasks/<TASK-ID>/`. The template of an artifact holds the marker `<!-- aisdlc:template -->`. The gate blocks the phase that follows when the artifact of the predecessor holds a template.
 
 ## The status line
 
@@ -121,7 +148,7 @@ The list of the protected paths lives in the project. The plugin holds the defau
   "protected_paths": [
     ".claude/settings.json",
     ".github/workflows/",
-    "docs/tasks/*/state.json"
+    "aisdlc/docs/tasks/*/state.json"
   ]
 }
 ```

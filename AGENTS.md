@@ -23,7 +23,7 @@ claude --plugin-dir aisdlc
 | `docs/source/` | the material the framework grew from |
 | `docs/audit/00-audit.md` | the audit of the framework and the known defects |
 | `tests/` | the checks of the framework. The tests build their fixture in a temporary directory |
-| `docs/tasks/<TASK-ID>/` | the state and the artifacts of a task. The repository of the framework holds no task |
+| `aisdlc/docs/tasks/<TASK-ID>/` | the state and the artifacts of a task. The repository of the framework holds no task |
 
 The policy documents live in `aisdlc/docs/architecture/`.
 
@@ -49,6 +49,7 @@ The framework ships as a plugin with the name `aisdlc`. The plugin namespaces it
 | The hooks | `aisdlc/hooks/hooks.json`, the entry points `aisdlc/hooks/*.py`, and the wrappers `aisdlc/hooks/*.sh` |
 | The scripts | `aisdlc/scripts/` |
 | The router profiles | `aisdlc/profiles/` |
+| The templates of the artifacts | `aisdlc/templates/` |
 | The state schema | `aisdlc/schemas/state.schema.json` |
 | The phase contract | `aisdlc/docs/phase-contract.md` |
 | The rules of the roles | `aisdlc/docs/architecture/principles/` and `aisdlc/docs/architecture/principles-roles.json` |
@@ -63,21 +64,23 @@ The project keeps its own files: `AGENTS.md`, `.claude/settings.json`, `.claude/
 | # | Phase | Mechanism | Artifact | Gate |
 |---|---|---|---|---|
 | 0 | Route | skill `/aisdlc:route` | `state.json` | the user confirms the type and the size |
-| 1 | Enrich | skill `/aisdlc:enrich` in the main window | `00-enrich.md` | user confirms |
+| 1 | Enrich | skill `/aisdlc:enrich` in the main window | `00-context.md`, `00-enrich.md` | user confirms |
 | 2 | Research | skill launches the agent `aisdlc:researcher` | `01-questions.md`, `02-research.md` | the script checks each `path:line` |
 | 3 | Design | skill `/aisdlc:design` in the main window, then the agent `aisdlc:arch-judge` | `03-design.md` | the script checks the draft, then the user approves 100% |
 | 4 | QA plan | skill `/aisdlc:qa-plan` launches the agent `aisdlc:qa-planner` in its own context | `04-qa-plan.md` | the traceability matrix has no hole |
 | 5 | Plan | skill `/aisdlc:plan` | `05-outline.md`, `06-plan.md`, `state.json` | the script checks the phase graph |
-| 6 | Implement | skill `/aisdlc:implement <id>`, the agent `aisdlc:implementer` in a worktree | `06-implement.md`, a commit slice | the hooks and the CI |
+| 6 | Implement | skill `/aisdlc:implement <id>`, the agent `aisdlc:implementer` in the root working directory | `06-implement.md`, a commit slice | the hooks and the CI |
 | 7 | Verify | skill `/aisdlc:verify`, the agents `aisdlc:arch-judge` and `aisdlc:code-reviewer` | `07-review.md` | the CI, the count of the open findings, the user by risk |
 
 The phases 8 and 9 (deploy, end-to-end QA) belong to the CI pipeline. They do not run in the main window.
+
+The agent starts the next phase. The skill `task` starts the phase `route`. The skill `route` starts the first phase of the routing. The skill `enrich` starts the phase `research`. The other phases wait for the user. The flag `disable-model-invocation` stays only on the skill `task`.
 
 ## The router
 
 The phase `/aisdlc:route` runs before the first phase. It decides which phases the task needs.
 
-The phase prepares the project first. The command `task.py prepare-project` creates `docs/tasks/` when it misses. It never overwrites a file of the project.
+The phase prepares the project first. The command `task.py prepare-project` creates `aisdlc/docs/tasks/` when it misses. It never overwrites a file of the project.
 
 | Type | Phases | Note |
 |---|---|---|
@@ -128,6 +131,32 @@ The script `task.py` creates the tasks, lists them, binds a session, and opens a
 
 The command of a phase carries the task id. The binding of the session is the fallback. The gate of the phases uses the same order.
 
+## The branch of the task
+
+The work happens in the root working directory on the branch of the task. The plugin creates no worktree. The user chooses the name of the branch.
+
+| Command | What it does |
+|---|---|
+| `task.py current-branch` | Prints the branch of the root working directory. |
+| `task.py branch <TASK-ID> --branch <NAME>` | Creates the branch, checks it out in the root, and records the branch and the base commit. |
+| `task.py branch <TASK-ID> --current-branch` | Keeps the branch of the root working directory. |
+| `task.py new "<the request>" --branch <NAME>` | Creates the task on the branch. The command creates the branch and checks it out in the root. |
+| `task.py new "<the request>" --current-branch` | Creates the task on the branch of the root working directory. |
+
+The command `task.py worktree` and the command `task.py ff` are gone. The script `aisdlc/scripts/create-worktree.sh` is gone. The module `aisdlc/scripts/worktree.py` keeps the helpers of the git.
+
+The state file holds the fields `branch` and `base_commit`. The cleanup and the review compare the branch of the task against the base commit. The base commit is the commit the branch started from.
+
+Two tasks of one repository cannot run at the same time. The root working directory holds one branch. The user needs a second clone for the second task.
+
+## The templates of the artifacts
+
+The command `task.py new` writes the directory of the task, the state file, and a template of every artifact. The templates live in `aisdlc/templates/`. One file per artifact. The file carries the same name as the artifact.
+
+The template holds the front matter of the phase, the sections that the validator requires, and the marker `<!-- aisdlc:template -->`.
+
+The marker tells the gate that the artifact holds no result yet. The gate of a phase reads the marker of the artifacts of the phases that ran before. A phase that holds a template blocks the phase that follows it. The helper `aisdlc.is_template(path)` reads the marker. The phase `route` removes the templates of the phases that the routing skips.
+
 ## The state file
 
 `state.json` holds the status of the task. The schema sits in `aisdlc/schemas/state.schema.json`.
@@ -137,6 +166,8 @@ The command of a phase carries the task id. The binding of the session is the fa
 | `task_id` | the identifier of the task |
 | `status` | `active`, `blocked`, `completed`, `cancelled` |
 | `current_phase` | the phase that runs now |
+| `branch` | the branch where the work happens. The field is optional |
+| `base_commit` | the commit the branch started from. The field is optional |
 | `phases` | the state of every phase of the routing |
 | `routing` | the type, the size, the phase list, the skipped phases, the specialization |
 | `journal` | the list of the transitions with the actor, the reason, and the evidence |
@@ -189,7 +220,7 @@ Rules:
 - The agent reads `state.json` before it writes the phase line.
 - The script `aisdlc/scripts/reply.py` prints the last two lines. The agent pastes the output. The agent never writes the two lines by hand.
 
-The status `queued` means that the phase is armed. The phase waits for its trigger. The trigger of the phase is the command in the line `Next`.
+The status `queued` means that the phase is armed. The agent starts the phase with the tool `Skill`. The user may call the phase by hand with the command in the line `Next`. The hook `skill-gate.py` checks the gate before the phase runs.
 
 ## Artifact contract
 
@@ -229,6 +260,14 @@ The title of a task holds the request of the user. The field `title` of `state.j
 
 The title equals the id of the task when the task holds no request. The phase `route` asks the user for the request then. The script `route-task.py` refuses an empty request and returns the code 2. The script stores the request as the title when the title holds no request.
 
+The skill `task` never asks for the title of a task. The id of a task follows the highest id of the project. The command `task.py new` takes the title as its argument.
+
+## The context of the user
+
+The phase `enrich` holds two artifacts. The file `00-context.md` holds the context of the user. The section `## Context` holds the text. The section `## Source` holds the path of the file, or the word `chat`. The file `00-enrich.md` holds the brief.
+
+The phase `research` reads the context before the brief. The phase `enrich` asks the user for the context first. The agent prepares the questions from the context and asks them all in one message.
+
 ## The skipped phases
 
 The routing skips some phases. The field `routing.skipped_phases` of `state.json` names them. The field `routing.phases` names the phases that run.
@@ -247,11 +286,14 @@ The criteria of the plan come from the QA plan. When the phase `qa-plan` is skip
 | `STATUSES` | The status of a phase. The schema and the scripts use it. |
 | `ARTIFACTS` | The files of each phase. |
 | `REQUIRED_SECTIONS` | The level-two headings of each artifact. The validator checks them. |
+| `TASKS_DIR` | The folder of the tasks of the project. It sits under `aisdlc/docs/tasks`. |
+| `TEMPLATES_DIR` | The folder of the templates of the artifacts. It sits under `aisdlc/templates`. |
+| `TEMPLATE_MARKER` | The marker of a template. It sits in every template. |
 | `allowed_transition` | The rule for a move between the phases. |
 
 Change the contract in that file. Do not repeat it in the Markdown. The other validators import the value.
 
-The scripts find the project root at runtime. They read `CLAUDE_PROJECT_DIR` first. Then they look at the current directory and its parents for `.git` or `docs/tasks`. The current directory wins over the folder of the plugin, so the tasks and the artifacts stay in the project of the user. The scripts work from any directory.
+The scripts find the project root at runtime. They read `CLAUDE_PROJECT_DIR` first. Then they look at the current directory and its parents for `.git` or `aisdlc/docs/tasks`. The current directory wins over the folder of the plugin, so the tasks and the artifacts stay in the project of the user. The scripts work from any directory.
 
 The rule for a transition is strict. The task moves to the next phase of the routing only. The phases with the status `skipped` leave the list. The router needs an existing `state.json`. The flag `--write` stores the decision. The flag also marks the skipped phases.
 
@@ -274,7 +316,7 @@ The script `split-principles.py --write` regenerates the files of the roles. The
 
 | Gate | Owner | Checks |
 |---|---|---|
-| Deterministic | `aisdlc/scripts/` | the artifact structure, the links, the graph, the traceability |
+| Deterministic | `aisdlc/scripts/` | the artifact structure, the links, the graph, the traceability, the templates |
 | Agent reviewer | `aisdlc:arch-judge`, `aisdlc:code-reviewer` | the meaning, the architecture, the requirement match |
 | Human | the user | the intent, the design, the plan, the risk |
 
@@ -292,7 +334,7 @@ Each phase runs in its own context. The artifact carries the state between the p
 
 - The `aisdlc:researcher` runs in a fresh context. It receives the questions, not the goal.
 - The `aisdlc:qa-planner` runs in a forked context. It never reads the implementation.
-- The `aisdlc:implementer` runs in an isolated worktree.
+- The `aisdlc:implementer` runs in the root working directory on the branch of the task.
 - The main window runs the `enrich`, the `design`, and the `plan` phases, because the user answers there.
 - Start a new main session at the boundary of the large stages. The context holds below 40% for a new user. The limit of 60% works for an experienced user.
 
@@ -326,9 +368,10 @@ The agents read the policy from that file. The `AGENTS.md` of the repository doe
 ## Task layout
 
 ```text
-docs/tasks/<TASK-ID>/
+aisdlc/docs/tasks/<TASK-ID>/
   state.json          # the state machine, the source of truth for the status
   traceability.md     # the generated matrix. Do not edit it by hand.
+  00-context.md
   00-enrich.md
   01-questions.md
   02-research.md
@@ -341,6 +384,8 @@ docs/tasks/<TASK-ID>/
 ```
 
 `state.json` holds the status. The Markdown files hold the technical decisions.
+
+Every artifact exists as a template from the start. The command `task.py new` writes the templates. The marker `<!-- aisdlc:template -->` tells the gate that the artifact holds no result yet.
 
 The binding of the sessions lives outside the tasks:
 
@@ -402,7 +447,7 @@ python tests/test-cleanup.py                    # the cleanup of the branch of a
 python tests/test-approval-bypass.py         # the paths that grant an approval without the user
 ```
 
-The four validators read every task under `docs/tasks/`. They take no task argument. The script `validate-plugin.py` checks the plugin only. The test scripts run every case. They have no flag for one case. The tests build their fixture in a temporary directory. The repository holds no task.
+The four validators read every task under `aisdlc/docs/tasks/`. They take no task argument. The script `validate-plugin.py` checks the plugin only. The test scripts run every case. They have no flag for one case. The tests build their fixture in a temporary directory. The repository holds no task.
 
 The other commands of the workflow:
 
@@ -414,7 +459,6 @@ python aisdlc/scripts/route-task.py --text "<the request>" --task TASK-001 --wri
 python aisdlc/scripts/advance-state.py TASK-001 design approved --actor <name> --approved-by <name> --arm-next
 python aisdlc/scripts/migrate-state.py TASK-001         # raise the state of the task to the version 2
 python aisdlc/scripts/reply.py TASK-001                # the two lines of the footer
-bash aisdlc/scripts/create-worktree.sh TASK-001       # the worktree on the branch task/TASK-001. The command calls the task CLI.
 python aisdlc/scripts/task.py list                    # the tasks and their sessions
 python aisdlc/scripts/task.py prepare-project        # create the missing paths of the project: the folder of the tasks
 python aisdlc/scripts/task.py init                    # prepare the project and write the launcher of the status line
@@ -423,19 +467,22 @@ python aisdlc/scripts/task.py status                  # one line about the task 
 python aisdlc/scripts/task.py use TASK-001            # bind this session to the task
 python aisdlc/scripts/task.py unuse                  # remove the binding of this session
 python aisdlc/scripts/task.py sessions                # the sessions of the project
-python aisdlc/scripts/task.py new "<the request>"     # create the task, the branch, and the worktree
-python aisdlc/scripts/task.py worktree TASK-001       # create the branch and the worktree of the task
+python aisdlc/scripts/task.py new "<the request>"     # create the task, the state, and the templates
+python aisdlc/scripts/task.py new "<the request>" --branch <NAME>  # create the task and check the branch out in the root
+python aisdlc/scripts/task.py new "<the request>" --current-branch # create the task on the branch of the root
+python aisdlc/scripts/task.py current-branch          # print the branch of the root working directory
+python aisdlc/scripts/task.py branch TASK-001 --branch <NAME>      # record the branch and the base commit of the task
+python aisdlc/scripts/task.py branch TASK-001 --current-branch     # keep the branch of the root working directory
 python aisdlc/scripts/task.py sync TASK-001            # merge the trunk into the branch of the task
-python aisdlc/scripts/task.py ff TASK-001 <BRANCH>     # move the branch of the task to the branch of the agent
 python aisdlc/scripts/task.py git TASK-001             # the state of the branch of the task
-python aisdlc/scripts/task.py prepare TASK-001         # bring the worktree up to date before a step
+python aisdlc/scripts/task.py prepare TASK-001         # merge the trunk into the branch of the task before a step
 python aisdlc/scripts/task.py cleanup TASK-001        # remove the junk that the branch must not carry
 python aisdlc/scripts/task.py open TASK-001           # start a session on the task
 ```
 
 The script `tests/pre-commit.sh` runs the validators, the tests, and the whitespace check of the diff. Use it before a commit.
 
-The validators write the file `traceability.md` only with the flag `--write`. The CI runs that flag on the tasks of the project and then runs `git diff --exit-code -- docs/tasks`. The CI fails when the file drifts.
+The validators write the file `traceability.md` only with the flag `--write`. The CI runs that flag on the tasks of the project and then runs `git diff --exit-code -- aisdlc/docs/tasks`. The CI fails when the file drifts.
 
 ## The environment variables
 
@@ -463,7 +510,7 @@ The pipeline runs on every pull request and on every push to `main` or `master`.
 
 The scripts run under Python. They run on Windows, macOS, and Linux.
 
-The shell wrappers (`phase-gate.sh`, `skill-gate.sh`, `post-edit.sh`, `create-worktree.sh`) need Bash. On Windows they run under Git Bash.
+The shell wrappers (`phase-gate.sh`, `skill-gate.sh`, `post-edit.sh`) need Bash. On Windows they run under Git Bash.
 
 The harness calls the hooks through `aisdlc/hooks/run-hook.sh`. The script finds `python3` or `python` and runs the entry point of the hook. It stays POSIX. The harness runs it with `sh` on macOS and Linux and with Git Bash on Windows.
 
@@ -574,15 +621,15 @@ The harness calls the entry points with `python`. The shell wrappers `phase-gate
 
 The policy names these protected paths:
 
-- The components of the plugin: `aisdlc/skills/`, `aisdlc/agents/`, `aisdlc/hooks/`, `aisdlc/scripts/`, `aisdlc/profiles/`, `aisdlc/schemas/`.
-- The state of a task: `docs/tasks/*/state.json` and `docs/tasks/*/traceability.md`.
+- The components of the plugin: `aisdlc/skills/`, `aisdlc/agents/`, `aisdlc/hooks/`, `aisdlc/scripts/`, `aisdlc/profiles/`, `aisdlc/schemas/`, `aisdlc/templates/`.
+- The state of a task: `aisdlc/docs/tasks/*/state.json` and `aisdlc/docs/tasks/*/traceability.md`.
 - The settings of the project, the CI, the QA plan, and the engineering principles.
 
 The list lives in the file `.claude/aisdlc-policy.json` of the project. The user edits that file. The plugin holds the default list.
 
 The script `protect-paths.py` holds two lists. The constant `DEFAULT_PROJECT_PATHS` holds the default of the project. The constant `PLUGIN_PROTECTED` holds the paths of the plugin. The script reads the policy of the project first. The policy replaces the default list when the file exists.
 
-The constant `PLUGIN_PROTECTED` covers every component of the plugin: the skills, the agents, the hooks, the scripts, the profiles, and the schemas. The case `TC-05` of `test-phase-gate.py` checks that the guard blocks the skills. That case passes now.
+The constant `PLUGIN_PROTECTED` covers every component of the plugin: the skills, the agents, the hooks, the scripts, the profiles, the schemas, and the templates. The case `TC-05` of `test-phase-gate.py` checks that the guard blocks the skills. That case passes now.
 
 The guard blocks two kinds of write. It rejects a write to a protected path. It rejects a write whose content carries an approval. The second rule matches any line that starts with `status:` and holds `approved`. It also matches any line that starts with `approved_by:` and holds a value other than `null`. The rule applies to every file. It does not check the file name.
 
@@ -601,11 +648,14 @@ The agent never writes an approval into an artifact. Only the user approves. The
 ## Git rules
 
 - Read-only git is always allowed.
-- The command `task.py new` creates the branch `task/<TASK-ID>` and the worktree `.worktrees/<TASK-ID>`. The folder never enters the git.
-- The implementer agent works in the worktree of the harness. It brings the worktree up to date before the step: `task.py prepare <TASK-ID>`. The command merges the branch of the task and the trunk into the worktree of the agent. The conflict stays there, so the agent resolves it where it works.
-- The parent moves the branch of the task after the step: `task.py ff <TASK-ID> worktree-agent-<id>`. The move must be a fast-forward. The move carries the trunk into the branch of the task.
+- The plugin creates no worktree. The work happens in the root working directory on the branch of the task.
+- The skill `task` asks where the work happens. The user stays on the branch of the root working directory or names a new branch. The agent checks the new branch out in the root working directory.
+- The command `task.py branch <TASK-ID> --branch <NAME>` creates the branch from the head commit and checks it out in the root. The command records the branch and the base commit in the state file.
+- The implementer agent works in the root working directory. It brings the branch of the task up to date before the step: `task.py prepare <TASK-ID>`. The command merges the trunk into the branch of the task. The conflict stays there, so the agent resolves it where it works.
+- The implementer agent commits on the branch of the task. The agent names the commit in its reply.
 - The command `task.py sync <TASK-ID>` merges the trunk into the branch of the task. It runs before the review.
 - The gate of the phase `verify` blocks a branch that lags behind the trunk. The review never reads such a branch.
+- The cleanup compares the branch of the task against the base commit. The diff holds the work of the task only.
 - The agent resolves a conflict inside the step. It records the file, the two sides, and the choice. It never discards a side to make the merge succeed.
 - A conflict that changes the meaning of the requirement stops the step. The user decides.
 - The agent never merges a branch and never pushes to a protected branch.

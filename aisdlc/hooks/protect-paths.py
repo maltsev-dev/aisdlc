@@ -38,9 +38,9 @@ DEFAULT_PROJECT_PATHS = [
     ".claude/aisdlc-policy.json",
     ".github/workflows/",
     "docs/architecture/engineering-principles.md",
-    "docs/tasks/*/04-qa-plan.md",
-    "docs/tasks/*/state.json",
-    "docs/tasks/*/traceability.md",
+    "aisdlc/docs/tasks/*/04-qa-plan.md",
+    "aisdlc/docs/tasks/*/state.json",
+    "aisdlc/docs/tasks/*/traceability.md",
 ]
 
 PLUGIN_PROTECTED = [
@@ -51,6 +51,7 @@ PLUGIN_PROTECTED = [
     "schemas/",
     "scripts/",
     "skills/",
+    "templates/",
 ]
 
 DEV_MODE_FILE = ".claude/aisdlc-dev-mode"
@@ -94,7 +95,7 @@ def resolve_project_root(argument=""):
         return value
     cwd = Path.cwd()
     for candidate in [cwd, *cwd.parents]:
-        if (candidate / ".git").exists() or (candidate / "docs" / "tasks").is_dir():
+        if (candidate / ".git").exists() or (candidate / "aisdlc" / "docs" / "tasks").is_dir():
             return str(candidate)
     return str(cwd)
 
@@ -244,7 +245,7 @@ def owner_phase(artifact):
 
 
 def task_and_artifact(path, project_root):
-    """Return the task id and the artifact of a path under docs/tasks."""
+    """Return the task id and the artifact of a path under aisdlc/docs/tasks."""
     normalized = path.replace("\\", "/")
     parts = normalized.split("/")
     if "tasks" not in parts:

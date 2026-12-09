@@ -1,7 +1,6 @@
 ---
 name: plan
 description: Split the approved design into atomic steps. The user approves the plan.
-disable-model-invocation: true
 argument-hint: "<TASK-ID>"
 ---
 
@@ -22,8 +21,8 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/planner.md` for the rul
 ## Steps
 
 1. Read the approved `03-design.md` when the phase `design` ran. Read `04-qa-plan.md` when the phase `qa-plan` ran. The contract holds the rule of the skipped phases.
-2. Write `docs/tasks/<TASK-ID>/05-outline.md`. Keep it to one or two pages. The user reads this file.
-3. Write `docs/tasks/<TASK-ID>/06-plan.md`. Give one step per phase of the work.
+2. Write `aisdlc/docs/tasks/<TASK-ID>/05-outline.md`. Keep it to one or two pages. The user reads this file.
+3. Write `aisdlc/docs/tasks/<TASK-ID>/06-plan.md`. Give one step per phase of the work.
 4. Use vertical slices. Do not plan the whole database first.
 5. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/validate-phase-graph.py`. It checks the graph.
 6. Show the outline to the user. Ask for the approval.

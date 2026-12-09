@@ -1,7 +1,6 @@
 ---
 name: enrich
 description: Interview the user and write the task brief. Use it at the start of a non-trivial task.
-disable-model-invocation: true
 argument-hint: "[the raw task request]"
 ---
 
@@ -21,16 +20,26 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/operator.md` for the ru
 
 ## Steps
 
-1. Read the raw request and the task context. The request is the title of the task. The contract holds the rule of the skipped phases.
-2. Ask one question at a time. Give the recommended answer with every question.
-3. Do not ask about the code. Read the code instead.
-4. Write `docs/tasks/<TASK-ID>/00-enrich.md`. The file starts with the front-matter. The contract holds the header.
-5. Show the summary. Ask the user to confirm it.
-6. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> enrich approved --approved-by <name> --arm-next`. The flag arms the next phase.
+1. Ask the user for the context of the task. Call the tool `AskUserQuestion`. The header is `Context`. The question is `How do you give the description of the task?`
+   - The first option is `Paste the description`. The user types the text in the chat.
+   - The second option is `Name a file`. The user names the path of the file. The agent reads the file with the tool of the harness. The agent reads a link with the tool of the web, when the link points to a page.
+   - The tool offers the option `Other`. The user gives the text there.
+2. Write `aisdlc/docs/tasks/<TASK-ID>/00-context.md`. The file starts with the front-matter. The section `## Context` holds the text of the user. The section `## Source` holds the path of the file, or the word `chat`.
+3. Prepare the questions from the context. Ask every question in one message. The tool `AskUserQuestion` holds four questions at most. Use the tool more than once when the questions do not fit. Give the recommended answer with every question.
+4. Do not ask about the code. Read the code instead.
+5. Write `aisdlc/docs/tasks/<TASK-ID>/00-enrich.md`. The file starts with the front-matter. The contract holds the header.
+6. Show the summary. Ask the user to confirm it.
+7. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> enrich approved --approved-by <name> --arm-next`. The flag arms the next phase.
+8. Start the next phase: call the tool `Skill` with the skill of the next phase of the routing and the argument `<TASK-ID>`. The next phase is usually `aisdlc:research`. The hook `skill-gate.py` checks the gate. The hook blocks the call when the gate fails. The user may call the phase by hand.
 
-## The artifact
+## The artifacts
 
-The artifact holds these sections: `## Goal`, `## Constraints`, `## Out of scope`, `## Acceptance criteria`, `## Assumptions`, `## Open questions`.
+The phase holds two files.
+
+| File | Meaning |
+|---|---|
+| `00-context.md` | the context of the user. The sections are `## Context` and `## Source`. |
+| `00-enrich.md` | the brief. The sections are `## Goal`, `## Constraints`, `## Out of scope`, `## Acceptance criteria`, `## Assumptions`, `## Open questions`. |
 
 Each acceptance criterion gets an id `REQ-001`. The id sits at the start of the line of the criterion. The validator reads the ids of the section `## Acceptance criteria`.
 
