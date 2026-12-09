@@ -113,6 +113,13 @@ def check_approvals(task_dir, state, phases, journal):
     for name, record in phases.items():
         if not isinstance(record, dict):
             continue
+        if record.get("status") == "completed" and aisdlc.human_gate(name):
+            errors.append(
+                f"{task_dir.name}: the phase '{name}' has the status 'completed' and needs the "
+                f"decision of the user. "
+                f"The rule: the phase '{name}' closes with the status 'approved'"
+            )
+            continue
         if record.get("status") != "approved":
             continue
         if not has_transition(journal, name, "approved"):

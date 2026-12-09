@@ -114,9 +114,10 @@ def check_transition(task_id, target):
                     f"the phase '{name}' has {count} attempts. The user must decide."
                 )
             else:
+                target_phase = aisdlc.return_phase(state, target) or name
                 blockers.append(
                     f"the phase '{name}' produced an artifact that the gate rejected. "
-                    f"Return to the phase '{name}'. The attempt {count} of {aisdlc.MAX_ATTEMPTS}."
+                    f"Return to the phase '{target_phase}'. The attempt {count} of {aisdlc.MAX_ATTEMPTS}."
                 )
         elif status not in ["approved", "completed", "skipped"]:
             blockers.append(f"the phase '{name}' has the status '{status}'")

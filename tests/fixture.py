@@ -390,6 +390,7 @@ def build_state(task_id):
     )
 
     return {
+        "schema_version": aisdlc.STATE_VERSION,
         "task_id": task_id,
         "title": "The fixture of the tests",
         "status": "active",
@@ -472,13 +473,19 @@ def build(root, task_id=TASK_ID):
         "# Fixture\n\nThe fixture of the tests.\n", encoding="utf-8"
     )
 
-    state = build_state(task_id)
-    (task_dir / "state.json").write_text(
-        json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
-
     for file_name, phase, inputs, status, approver, body in ARTIFACTS:
         header = build_header(phase, task_id, inputs, status, approver)
         (task_dir / file_name).write_text(header + body, encoding="utf-8")
+
+    state = build_state(task_id)
+    for name, phase in (state.get("phases") or {}).items():
+        if not isinstance(phase, dict) or phase.get("status") != "approved":
+            continue
+        artifact = aisdlc.artifact_of(task_dir, name, phase)
+        phase["content_hash"] = aisdlc.content_hash(artifact) if artifact else None
+    migrated_requests(state, task_dir)
+    (task_dir / "state.json").write_text(
+        json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
 
     return task_dir

@@ -348,6 +348,7 @@ def writes_protected(command, patterns, project_root):
 
 TASK_PATTERN = re.compile(r"\bTASK-[A-Za-z0-9._-]+")
 STATUS_PATTERN = re.compile(r"(?<![\w-])approved(?![\w-])")
+RESET_PATTERN = re.compile(r"(?<![\w-])in_progress(?![\w-])")
 
 
 def approval_command(command):
@@ -377,6 +378,65 @@ def approval_command(command):
             phase = clean
             break
     return task, phase
+
+
+def reset_command(command):
+    """Return the task and the phase of a command that resets the attempts.
+
+    The function reads the whole command of the shell. It finds the script of
+    the state by its name, the task by its id, and the status by the word
+    'in_progress'. The phase is the first phase that follows the id of the
+    task. The function returns a pair of empty strings when the command resets
+    no counter.
+    """
+    text = command or ""
+    index = text.rfind("advance-state")
+    if index < 0:
+        return "", ""
+    tail = text[index:]
+    if not RESET_PATTERN.search(tail):
+        return "", ""
+    match = TASK_PATTERN.search(tail)
+    if not match:
+        return "", ""
+    task = match.group(0)
+    phase = ""
+    for token in tail[match.end():].split():
+        clean = token.strip("\"',;:()")
+        if clean in aisdlc.PHASES or clean == aisdlc.ROUTE:
+            phase = clean
+            break
+    return task, phase
+
+
+def reset_decision(command, mode):
+    """Return the answer of the hook for a command that resets the attempts.
+
+    The function returns None when the command resets no counter. The phase
+    holds the status 'review_required' when the gate rejected its artifact.
+    The user decides whether the phase runs again.
+    """
+    task_id, phase = reset_command(command)
+    if not task_id or not phase:
+        return None
+    task_dir = aisdlc.TASKS_DIR / task_id
+    if not task_dir.is_dir():
+        return None
+    state = aisdlc.load_state(task_dir) or {}
+    record = (state.get("phases") or {}).get(phase) or {}
+    if record.get("status") != "review_required":
+        return None
+    if aisdlc.mode_leaves_no_user(mode):
+        return permission_decision(
+            "deny",
+            f"phase-gate: the command resets the attempts of the phase '{phase}' of the task "
+            f"'{task_id}'. The mode '{mode}' leaves no user to answer. The user must run the command.",
+        )
+    return permission_decision(
+        "ask",
+        f"phase-gate: the command resets the attempts of the phase '{phase}' of the task "
+        f"'{task_id}'. The user must decide.",
+    )
 
 
 def command_hash(command):
@@ -566,6 +626,10 @@ def main():
         decision = approval_decision(
             command, data.get("permission_mode", "default"), data.get("tool_use_id", "")
         )
+        if decision:
+            print(json.dumps(decision))
+            return 0
+        decision = reset_decision(command, data.get("permission_mode", "default"))
         if decision:
             print(json.dumps(decision))
         return 0

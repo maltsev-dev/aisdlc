@@ -265,11 +265,13 @@ The script `tests/run-checks.sh` holds the single list of the checks. The CI and
 
 ```bash
 bash tests/run-checks.sh                     # the validators and the test suites
+bash tests/run-checks.sh --validators        # the validators only
 bash tests/pre-commit.sh                     # the checks and the whitespace of the diff
+bash tests/mutation/run-mutation.sh          # the mutation testing of the plugin
 python aisdlc/scripts/phase-gate.py report   # the state of every task
 ```
 
-The four validators read every task under `aisdlc/docs/tasks/`. They take no task argument. The test scripts run every case. The tests build their fixture in a temporary directory. The repository holds no task.
+The four validators read every task under `aisdlc/docs/tasks/`. They take no task argument. The test scripts run every case. The tests build their fixture in a temporary directory. The repository holds no task. The script of the checks fixes the root of the project, so a run from another folder checks the same project.
 
 | Command | What it does |
 |---|---|
@@ -299,9 +301,17 @@ The four validators read every task under `aisdlc/docs/tasks/`. They take no tas
 
 ## The CI
 
-The pipeline `.github/workflows/ci.yml` has two jobs. The job `validate` runs `bash tests/run-checks.sh`, then the report of the phase gate, then the drift check of the rules of the roles, then the drift check of the traceability. The job `shell` runs the syntax check `bash -n` for every file in `aisdlc/hooks/*.sh`, `aisdlc/scripts/*.sh`, and `tests/*.sh`.
+The pipeline `.github/workflows/ci.yml` has three jobs. The job `validate` runs `bash tests/run-checks.sh`, then the report of the phase gate, then the drift check of the rules of the roles, then the drift check of the traceability. The job `shell` runs the syntax check `bash -n` for every file in `aisdlc/hooks/*.sh`, `aisdlc/scripts/*.sh`, `tests/*.sh`, and `tests/mutation/*.sh`. The job `mutation` runs the mutation testing of the plugin. It fails when the score of the mutation sits under the limit of the harness.
 
-The pipeline runs on every pull request and on every push to `main` or `master`. It uses Python 3.12. The scripts use the standard library only.
+The pipeline runs on every pull request and on every push to `main` or `master`. The job `mutation` runs on the schedule and on the request of the user. It uses Python 3.12. The scripts use the standard library only.
+
+## The mutation testing
+
+The harness lives under `tests/mutation/`. It changes one place of the source at a time and runs the checks of the repository against the change. A change that no check sees is a surviving mutant. The surviving mutant names a weak place of the coverage.
+
+The harness measures the lines that every check executes. It keeps only the mutants that stand on a covered line. It gives every mutant the checks that ran its line. The run holds two passes. The first pass gives every mutant its cheapest check. The second pass gives every check that ran the line to every mutant that survived.
+
+The report of the run of the 2026-12-09 sits in `docs/audit/2026-12-09-mutation-audit.md`.
 
 ## The platform
 

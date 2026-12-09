@@ -12,6 +12,8 @@ cases.
 It uses the standard library only.
 """
 
+import sys
+
 
 def run(name, cases, declared):
     """Run the cases of a suite. Return the exit code of the suite.
@@ -19,6 +21,8 @@ def run(name, cases, declared):
     The function runs every case of the list. It fails when the number of the
     executed cases differs from the number of the declared cases.
     """
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     errors = []
     executed = 0
     for check in cases:

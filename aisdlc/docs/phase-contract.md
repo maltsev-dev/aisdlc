@@ -129,12 +129,14 @@ The skill of the phase names the next phase and its arguments. The command of th
 | `in_progress` | The phase runs now. |
 | `review_required` | The gate rejected the artifact. The task returns to the phase. |
 | `approved` | The user approved the artifact. |
-| `completed` | The gate of the phase passed. |
+| `completed` | The gate of the phase passed. The phase needs no decision of the user. |
 | `rejected` | The user rejected the artifact. |
 | `blocked` | The phase cannot run. |
 | `skipped` | The routing leaves the phase out. |
 
 The trigger of a phase is the command that runs it. The trigger of a phase with the status `queued` is the command in the line `Next`.
+
+The phases `enrich`, `design`, `plan`, and `verify` need the decision of the user. They close with the status `approved`. The phases `research`, `qa-plan`, and `implement` close with the status `completed`. The script refuses the status `completed` for a phase of the human gate. The rule holds in the script of the state, in the check of the written state, and in the validator of the state.
 
 ## The rules of the phase
 

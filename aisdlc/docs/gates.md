@@ -127,7 +127,7 @@ The section `## Findings` of `07-review.md` starts with the line `open-findings:
 | 3 | The hook `skill-gate.py` blocks the start of the next phase and prints the same reason |
 | 4 | After three attempts the script refuses the record. The user decides |
 
-The user resets the counter with `advance-state.py <TASK-ID> <PHASE> in_progress --actor <name>`.
+The user resets the counter with `advance-state.py <TASK-ID> <PHASE> in_progress --actor <name>`. The command sets the counter back to zero. The hook `protect-paths.py` asks the user before the command runs. The mode that leaves no user denies the command.
 
 ## The limits
 

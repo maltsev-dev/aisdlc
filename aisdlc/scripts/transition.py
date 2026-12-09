@@ -76,6 +76,11 @@ def check_written_state(state_path, state):
     for name, record in (state.get("phases") or {}).items():
         if not isinstance(record, dict):
             continue
+        if record.get("status") == "completed" and aisdlc.human_gate(name):
+            reasons.append(
+                f"the phase '{name}' holds the status 'completed' and needs the decision of the user"
+            )
+            continue
         if record.get("status") != "approved":
             continue
         request = record.get("approval_request")
@@ -123,12 +128,20 @@ def apply_phase_status(state, task_dir, phase, status, actor="agent", notes="", 
         if reason:
             return False, reason
 
+    if status == "completed" and aisdlc.human_gate(phase):
+        return False, (
+            f"the phase '{phase}' needs the decision of the user. "
+            f"The status 'completed' closes it without the user"
+        )
+
     moment = stamp()
     previous = record.get("status", "pending")
     record["status"] = status
     attempts = int(record.get("attempts", 0) or 0)
     if status == "review_required":
         attempts += 1
+    elif status == "in_progress":
+        attempts = 0
     record["attempts"] = attempts
     if status in aisdlc.TERMINAL_STATUSES:
         path = aisdlc.artifact_of(task_dir, phase, record)

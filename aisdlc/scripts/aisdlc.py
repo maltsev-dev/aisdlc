@@ -130,6 +130,8 @@ STATUSES = [
 
 TERMINAL_STATUSES = ["approved", "completed", "skipped"]
 
+HUMAN_GATE_PHASES = ["enrich", "design", "plan", "verify"]
+
 WRITTEN_STATUSES = ["in_progress", "review_required", "approved", "completed"]
 
 TASK_STATUSES = ["active", "blocked", "completed", "cancelled"]
@@ -497,6 +499,16 @@ def artifact_required(state, phase):
     """
     status = ((state or {}).get("phases") or {}).get(phase, {}).get("status", "")
     return status in ["approved", "completed", "review_required", "rejected"]
+
+
+def human_gate(phase):
+    """Return True when the phase closes with the decision of the user.
+
+    The phases of the list hold the status 'approved'. The phase 'route' holds
+    the status 'approved' too. The other phases close with the status
+    'completed'. The status 'completed' never closes a phase of the human gate.
+    """
+    return phase == ROUTE or phase in HUMAN_GATE_PHASES
 
 
 STATE_VERSION = 2

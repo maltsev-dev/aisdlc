@@ -36,10 +36,10 @@ import runner  # noqa: E402
 
 TASK = fixture.TASK_ID
 
-CASES = 24
+CASES = 29
 
 APPROVAL_COMMAND = "python aisdlc/scripts/advance-state.py {task} design approved --approved-by demo-user"
-PLAIN_COMMAND = "python aisdlc/scripts/advance-state.py {task} design completed --actor agent"
+PLAIN_COMMAND = "python aisdlc/scripts/advance-state.py {task} research completed --actor agent"
 
 
 def build_task(changes=None):
@@ -89,6 +89,24 @@ def set_design_running(state):
     state["current_phase"] = "design"
     state["phases"]["design"]["status"] = "in_progress"
     state["phases"]["design"]["approved_by"] = None
+
+
+def set_design_request(state, task_dir):
+    """Put the task at the phase 'design'. The phase holds a request with the right hash."""
+    set_version_two_running(state, task_dir)
+    state["phases"]["design"]["approval_request"] = {
+        "requested_at": "2026-01-01T00:00:00Z",
+        "artifact_hash": aisdlc.content_hash(Path(task_dir) / "03-design.md"),
+        "permission_mode": "default",
+        "script": "advance-state.py",
+    }
+
+
+def set_research_running(state):
+    """Put the task at the phase 'research'. The phase runs."""
+    state["current_phase"] = "research"
+    state["phases"]["research"]["status"] = "in_progress"
+    state["phases"]["research"]["approved_by"] = None
 
 
 def set_version_two_running(state, task_dir):
@@ -269,8 +287,8 @@ def check_deny():
             f"TC-26: the hook returned the decision '{decision.get('permissionDecision')}'. "
             f"The test expects the decision 'deny'"
         )
-    request = ((state.get("phases") or {}).get("design") or {}).get("approval_request")
-    if request:
+    request = ((state.get("phases") or {}).get("design") or {}).get("approval_request") or {}
+    if request.get("permission_mode") == "bypassPermissions":
         errors.append(
             "TC-26: the hook wrote the request in the mode 'bypassPermissions'. The test expects no request"
         )
@@ -358,10 +376,10 @@ def check_refuse_wrong_hash():
             f"TC-32: the script returned the code {code}. The test expects the code 1. "
             f"The output holds '{output.strip()}'"
         )
-    if "differs from the hash" not in output:
+    if "the hash of the artifact in the request differs" not in output:
         errors.append(
             f"TC-32: the script reported '{output.strip()}'. "
-            f"The test expects the report 'differs from the hash'"
+            f"The test expects the report of the guard 'approval_reason'"
         )
     return errors
 
@@ -379,10 +397,10 @@ def check_refuse_mode():
             f"TC-33: the script returned the code {code}. The test expects the code 1. "
             f"The output holds '{output.strip()}'"
         )
-    if "leaves no user" not in output:
+    if "of the request leaves no user" not in output:
         errors.append(
             f"TC-33: the script reported '{output.strip()}'. "
-            f"The test expects the report 'leaves no user'"
+            f"The test expects the report of the guard 'approval_reason'"
         )
     return errors
 
@@ -506,7 +524,7 @@ def check_used_request():
 def check_missing_artifact():
     """Check TC-37. The script refuses the approval when the phase holds no artifact."""
     errors = []
-    temp, task_dir = build_task(set_version_two_running)
+    temp, task_dir = build_task(set_design_request)
     path = task_dir / "03-design.md"
     if path.is_file():
         path.unlink()
@@ -531,7 +549,7 @@ def check_missing_artifact():
 def check_stale_marker():
     """Check TC-46. The script refuses the close when the artifact kept the marker of the template."""
     errors = []
-    temp, task_dir = build_task(set_version_two_running)
+    temp, task_dir = build_task(set_design_request)
     path = task_dir / "03-design.md"
     text = path.read_text(encoding="utf-8")
     path.write_text(text.replace("---", "---\n<!-- aisdlc:template -->", 1), encoding="utf-8")
@@ -740,6 +758,161 @@ def check_review_artifact():
     return errors
 
 
+def check_refuse_completed_human_phase():
+    """Check TC-53. The script refuses the status 'completed' for a phase of the human gate."""
+    errors = []
+    temp, task_dir = build_task(lambda state, task_dir: set_design_running(state))
+    code, output = run_script(
+        ADVANCE, [TASK, "design", "completed", "--actor", "agent"], temp
+    )
+    state = read_state(task_dir)
+    shutil.rmtree(temp, ignore_errors=True)
+    if code == 0:
+        errors.append(
+            f"TC-53: the script returned the code {code}. The test expects a refusal. "
+            f"The output holds '{output.strip()}'"
+        )
+    if "needs the decision of the user" not in output:
+        errors.append(
+            f"TC-53: the script reported '{output.strip()}'. "
+            f"The test expects the report 'needs the decision of the user'"
+        )
+    phase = (state.get("phases") or {}).get("design") or {}
+    if phase.get("status") == "completed":
+        errors.append(
+            f"TC-53: the phase 'design' holds the status 'completed'. "
+            f"The test expects a phase without the status 'completed'"
+        )
+    return errors
+
+
+def check_accept_completed_agent_phase():
+    """Check TC-54. The script accepts the status 'completed' for a phase without the human gate."""
+    errors = []
+    temp, task_dir = build_task(lambda state, task_dir: set_research_running(state))
+    code, output = run_script(
+        ADVANCE, [TASK, "research", "completed", "--actor", "agent"], temp
+    )
+    state = read_state(task_dir)
+    shutil.rmtree(temp, ignore_errors=True)
+    if code != 0:
+        errors.append(
+            f"TC-54: the script returned the code {code}. The test expects the code 0. "
+            f"The output holds '{output.strip()}'"
+        )
+    phase = (state.get("phases") or {}).get("research") or {}
+    if phase.get("status") != "completed":
+        errors.append(
+            f"TC-54: the phase 'research' holds the status '{phase.get('status')}'. "
+            f"The test expects the status 'completed'"
+        )
+    return errors
+
+
+def check_validator_refuses_completed():
+    """Check TC-55. The validator fails a task whose phase of the human gate holds 'completed'."""
+    errors = []
+
+    def set_completed(state, task_dir):
+        state["current_phase"] = "design"
+        state["phases"]["design"]["status"] = "completed"
+        state["phases"]["design"]["approved_by"] = None
+
+    temp, task_dir = build_task(set_completed)
+    code, output = run_script(STATE_VALIDATOR, [], temp)
+    shutil.rmtree(temp, ignore_errors=True)
+    if code != 1:
+        errors.append(
+            f"TC-55: the validator returned the code {code}. The test expects the code 1. "
+            f"The output holds '{output.strip()}'"
+        )
+    if "needs the decision of the user" not in output:
+        errors.append(
+            f"TC-55: the validator reported '{output.strip()}'. "
+            f"The test expects the report 'needs the decision of the user'"
+        )
+    return errors
+
+
+def write_state_through_store(temp, phase, status="approved", content_hash=None):
+    """Write the state of the task through the module 'store'. Return the code and the output.
+
+    The command sets the status of the phase and calls the write of the store.
+    The check of the written state runs inside the write.
+    """
+    environment = dict(os.environ)
+    environment["CLAUDE_PROJECT_DIR"] = str(temp)
+    command = (
+        "import json, pathlib, sys;"
+        "sys.path.insert(0, sys.argv[5]);"
+        "import store;"
+        "path = pathlib.Path(sys.argv[1]);"
+        "state = json.loads(path.read_text(encoding='utf-8'));"
+        "state['phases'][sys.argv[2]]['status'] = sys.argv[3];"
+        "state['phases'][sys.argv[2]]['approved_by'] = 'demo-user';"
+        "state['phases'][sys.argv[2]]['content_hash'] = sys.argv[4];"
+        "store.write_state_atomic(path, state)"
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            command,
+            f"aisdlc/docs/tasks/{TASK}/state.json",
+            phase,
+            status,
+            content_hash or "",
+            str(SCRIPTS),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=str(temp),
+        env=environment,
+    )
+    return result.returncode, result.stdout + result.stderr
+
+
+def check_write_refuses_wrong_hash():
+    """Check TC-77. The check of the written state refuses a request with a wrong hash."""
+    errors = []
+    temp, task_dir = build_task(set_wrong_hash)
+    code, output = write_state_through_store(temp, "design")
+    state = read_state(task_dir)
+    shutil.rmtree(temp, ignore_errors=True)
+    phase = (state.get("phases") or {}).get("design") or {}
+    if phase.get("status") == "approved":
+        errors.append(
+            "TC-77: the write of the state closed the phase 'design'. "
+            "The test expects a refusal of the write"
+        )
+    if "the hash of its request differs from the hash of its artifact" not in output:
+        errors.append(
+            f"TC-77: the write reported '{output.strip()}'. "
+            f"The test expects the report of the guard 'check_written_state'"
+        )
+    return errors
+
+
+def check_write_accepts_the_right_hash():
+    """Check TC-78. The check of the written state accepts a request with the right hash."""
+    errors = []
+    temp, task_dir = build_task(set_design_request)
+    path = task_dir / "03-design.md"
+    digest = aisdlc.content_hash(path)
+    code, output = write_state_through_store(temp, "design", content_hash=digest)
+    state = read_state(task_dir)
+    shutil.rmtree(temp, ignore_errors=True)
+    phase = (state.get("phases") or {}).get("design") or {}
+    if phase.get("status") != "approved":
+        errors.append(
+            f"TC-78: the phase 'design' holds the status '{phase.get('status')}'. "
+            f"The test expects the status 'approved'. The write reported '{output[-600:]}'"
+        )
+    return errors
+
+
 def main():
     code = runner.run(
         "test-approval",
@@ -768,6 +941,11 @@ def main():
             check_refuse_open_findings,
             check_accept_no_open_findings,
             check_review_artifact,
+            check_refuse_completed_human_phase,
+            check_accept_completed_agent_phase,
+            check_validator_refuses_completed,
+            check_write_refuses_wrong_hash,
+            check_write_accepts_the_right_hash,
         ],
         CASES,
     )

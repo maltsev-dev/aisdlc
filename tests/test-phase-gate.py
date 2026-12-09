@@ -35,7 +35,7 @@ import runner  # noqa: E402
 
 TASK = fixture.TASK_ID
 
-CASES = 16
+CASES = 32
 
 spec = importlib.util.spec_from_file_location("phase_gate", SCRIPTS / "phase-gate.py")
 gate = importlib.util.module_from_spec(spec)
@@ -186,6 +186,29 @@ def set_design(state):
         state["phases"][name]["approved_by"] = "demo-user"
 
 
+def set_research_red(state):
+    """Put the task at the phase 'research'. The gate of the phase is red."""
+    set_design(state)
+    state["current_phase"] = "research"
+    state["phases"]["research"]["status"] = "review_required"
+    state["phases"]["research"]["approved_by"] = None
+
+
+def set_research_exhausted(state):
+    """Put the task at the phase 'research'. The phase used every attempt."""
+    set_research_red(state)
+    state["phases"]["research"]["attempts"] = aisdlc.MAX_ATTEMPTS
+
+
+def read_attempts(task_dir, phase):
+    """Return the number of the attempts of the phase."""
+    state = json.loads((task_dir / "state.json").read_text(encoding="utf-8"))
+    return ((state.get("phases") or {}).get(phase) or {}).get("attempts", 0)
+
+
+RESET_COMMAND = "python aisdlc/scripts/advance-state.py {task} research in_progress --actor agent"
+
+
 def set_plan_running(state):
     """Put the task at the phase 'plan'. The phase runs."""
     set_qa_plan(state)
@@ -259,6 +282,31 @@ def find_bash():
     return None
 
 
+def run_write_hook(bash, path, content, tool="Write"):
+    """Run the hook with a write on stdin. Return the exit code and the output."""
+    payload = json.dumps(
+        {
+            "tool_name": tool,
+            "tool_input": {"file_path": str(path), "content": content},
+            "hook_event_name": "PreToolUse",
+        }
+    )
+    environment = dict(os.environ)
+    environment["CLAUDE_PLUGIN_ROOT"] = str(TEMP / "aisdlc")
+
+    result = subprocess.run(
+        [bash, "aisdlc/hooks/phase-gate.sh", "protect"],
+        input=payload,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=str(TEMP),
+        env=environment,
+    )
+    return result.returncode, result.stdout + result.stderr
+
+
 def run_command_hook(bash, command):
     """Run the hook with a shell command on stdin. Return the exit code."""
     payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
@@ -276,6 +324,47 @@ def run_command_hook(bash, command):
         env=environment,
     )
     return result.returncode
+
+
+def run_command_hook_output(bash, command, mode="default"):
+    """Run the hook with a shell command on stdin. Return the code and the output."""
+    payload = json.dumps(
+        {
+            "tool_name": "Bash",
+            "tool_input": {"command": command},
+            "permission_mode": mode,
+            "hook_event_name": "PreToolUse",
+            "tool_use_id": "call-1",
+        }
+    )
+    environment = dict(os.environ)
+    environment["CLAUDE_PLUGIN_ROOT"] = str(TEMP / "aisdlc")
+
+    result = subprocess.run(
+        [bash, "aisdlc/hooks/phase-gate.sh", "protect"],
+        input=payload,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=str(TEMP),
+        env=environment,
+    )
+    return result.returncode, result.stdout + result.stderr
+
+
+def decision_of(output):
+    """Return the decision of the hook that sits in the output. Return an empty dict."""
+    for line in output.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            data = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        return (data.get("hookSpecificOutput") or {}).get("permissionDecision", "")
+    return ""
 
 
 def run_hook(bash, path, relative=False):
@@ -296,6 +385,338 @@ def run_hook(bash, path, relative=False):
         env=environment,
     )
     return result.returncode
+
+
+def run_advance(args):
+    """Run the script of the state on the temporary project. Return the code and the output."""
+    environment = dict(os.environ)
+    environment["CLAUDE_PROJECT_DIR"] = str(TEMP)
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "advance-state.py")] + list(args),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=str(TEMP),
+        env=environment,
+    )
+    return result.returncode, result.stdout + result.stderr
+
+
+def check_red_gate_blocks():
+    """Check TC-62. The gate blocks the next phase when the predecessor failed."""
+    errors = []
+    blockers = blockers_for(set_research_red, "design")
+    expected = "the phase 'research' produced an artifact that the gate rejected"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(
+            f"TC-62: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'"
+        )
+    return errors
+
+
+def check_red_gate_names_the_phase():
+    """Check TC-63. The gate names the phase that must change when the gate is red."""
+    errors = []
+    blockers = blockers_for(set_research_red, "design")
+    expected = "Return to the phase 'research'"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(
+            f"TC-63: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'"
+        )
+    return errors
+
+
+def check_red_gate_asks_the_user():
+    """Check TC-64. The gate asks the user when the phase used every attempt."""
+    errors = []
+    blockers = blockers_for(set_research_exhausted, "design")
+    expected = "The user must decide"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(
+            f"TC-64: the gate returned the blockers {blockers}. The test expects the blocker '{expected}'"
+        )
+    return errors
+
+
+def check_script_refuses_wrong_order():
+    """Check TC-65. The script of the state refuses a move that breaks the order of the phases."""
+    errors = []
+    task_dir = restore_task()
+    write_state(task_dir, set_design)
+    code, output = run_advance([TASK, "enrich", "approved", "--approved-by", "demo-user"])
+    expected = "does not follow the phase"
+    if code != 1:
+        errors.append(
+            f"TC-65: the script returned the code {code}. The test expects the code 1. "
+            f"The output holds '{output.strip()}'"
+        )
+    if expected not in output:
+        errors.append(
+            f"TC-65: the script reported '{output.strip()}'. The test expects the report '{expected}'"
+        )
+    return errors
+
+
+def check_attempts_limit():
+    """Check TC-66. The script refuses the attempt that passes the limit of the attempts."""
+    errors = []
+    task_dir = restore_task()
+    write_state(task_dir, set_research_exhausted)
+    code, output = run_advance([TASK, "research", "review_required", "--actor", "agent"])
+    if code != 1:
+        errors.append(
+            f"TC-66: the script returned the code {code}. The test expects the code 1. "
+            f"The output holds '{output.strip()}'"
+        )
+    if "The user must decide" not in output:
+        errors.append(
+            f"TC-66: the script reported '{output.strip()}'. "
+            f"The test expects the report 'The user must decide'"
+        )
+    return errors
+
+
+def check_attempts_reset():
+    """Check TC-67. The reset of the counter lets the phase try again."""
+    errors = []
+    task_dir = restore_task()
+    write_state(task_dir, set_research_exhausted)
+    code, output = run_advance([TASK, "research", "in_progress", "--actor", "user"])
+    attempts = read_attempts(task_dir, "research")
+    if code != 0:
+        errors.append(
+            f"TC-67: the reset returned the code {code}. The test expects the code 0. "
+            f"The output holds '{output.strip()}'"
+        )
+    if attempts != 0:
+        errors.append(
+            f"TC-67: the phase 'research' holds {attempts} attempts. "
+            f"The test expects the counter 0 after the reset"
+        )
+    code, output = run_advance([TASK, "research", "review_required", "--actor", "agent"])
+    if code != 0:
+        errors.append(
+            f"TC-67: the attempt after the reset returned the code {code}. "
+            f"The test expects the code 0. The output holds '{output.strip()}'"
+        )
+    return errors
+
+
+def check_hook_asks_for_the_reset():
+    """Check TC-68. The hook asks the user when the command resets the attempts."""
+    errors = []
+    bash = find_bash()
+    if bash is None:
+        return ["TC-68: the platform holds no shell that runs the hook"]
+    task_dir = restore_task()
+    write_state(task_dir, set_research_exhausted)
+    code, output = run_command_hook_output(bash, RESET_COMMAND.format(task=TASK))
+    decision = decision_of(output)
+    if decision != "ask":
+        errors.append(
+            f"TC-68: the hook returned the decision '{decision}'. The test expects the decision 'ask'"
+        )
+    return errors
+
+
+def check_hook_denies_the_reset_without_a_user():
+    """Check TC-69. The hook denies the reset of the attempts when the mode leaves no user."""
+    errors = []
+    bash = find_bash()
+    if bash is None:
+        return ["TC-69: the platform holds no shell that runs the hook"]
+    task_dir = restore_task()
+    write_state(task_dir, set_research_exhausted)
+    code, output = run_command_hook_output(
+        bash, RESET_COMMAND.format(task=TASK), mode="bypassPermissions"
+    )
+    decision = decision_of(output)
+    if decision != "deny":
+        errors.append(
+            f"TC-69: the hook returned the decision '{decision}'. The test expects the decision 'deny'"
+        )
+    return errors
+
+
+def check_content_guard_refuses_an_approval():
+    """Check TC-71. The hook denies a write whose content holds the status 'approved'."""
+    errors = []
+    bash = find_bash()
+    if bash is None:
+        return ["TC-71: the platform holds no shell that runs the hook"]
+    task_dir = restore_task()
+    path = task_dir / "03-design.md"
+    code, output = run_write_hook(bash, path, "---\nstatus: approved\n---\n")
+    if code != 2:
+        errors.append(
+            f"TC-71: the hook returned the exit code {code} for a write with an approval. "
+            f"The test expects the code 2"
+        )
+    if "the content approves an artifact" not in output:
+        errors.append(
+            f"TC-71: the hook reported '{output.strip()}'. "
+            f"The test expects the report of the approval inside the content"
+        )
+    return errors
+
+
+def check_content_guard_refuses_an_approver():
+    """Check TC-72. The hook denies a write whose content holds the name of an approver."""
+    errors = []
+    bash = find_bash()
+    if bash is None:
+        return ["TC-72: the platform holds no shell that runs the hook"]
+    task_dir = restore_task()
+    path = task_dir / "03-design.md"
+    code, output = run_write_hook(bash, path, "---\napproved_by: demo-user\n---\n")
+    if code != 2:
+        errors.append(
+            f"TC-72: the hook returned the exit code {code} for a write with an approver. "
+            f"The test expects the code 2"
+        )
+    if "the content approves an artifact" not in output:
+        errors.append(
+            f"TC-72: the hook reported '{output.strip()}'. "
+            f"The test expects the report of the approval inside the content"
+        )
+    return errors
+
+
+def check_content_guard_allows_a_draft():
+    """Check TC-73. The hook allows a write whose content holds no approval."""
+    errors = []
+    bash = find_bash()
+    if bash is None:
+        return ["TC-73: the platform holds no shell that runs the hook"]
+    task_dir = restore_task()
+    path = task_dir / "03-design.md"
+    code, output = run_write_hook(bash, path, "---\nstatus: draft\n---\n")
+    if code != 0:
+        errors.append(
+            f"TC-73: the hook returned the exit code {code} for a write with a draft. "
+            f"The test expects the code 0. The output holds '{output.strip()}'"
+        )
+    return errors
+
+
+def check_owner_may_write_its_artifact():
+    """Check TC-74. The hook allows the phase that owns an artifact to write it."""
+    errors = []
+    bash = find_bash()
+    if bash is None:
+        return ["TC-74: the platform holds no shell that runs the hook"]
+    task_dir = restore_task()
+    write_state(task_dir, set_qa_plan)
+    path = task_dir / "04-qa-plan.md"
+    code, output = run_write_hook(bash, path, "---\nstatus: draft\n---\n")
+    if code != 0:
+        errors.append(
+            f"TC-74: the hook returned the exit code {code} for the owner of the artifact. "
+            f"The test expects the code 0. The output holds '{output.strip()}'"
+        )
+    return errors
+
+
+def check_other_phase_may_not_write_the_artifact():
+    """Check TC-75. The hook denies the write of an artifact to another phase."""
+    errors = []
+    bash = find_bash()
+    if bash is None:
+        return ["TC-75: the platform holds no shell that runs the hook"]
+    task_dir = restore_task()
+    write_state(task_dir, set_design)
+    path = task_dir / "04-qa-plan.md"
+    code, output = run_write_hook(bash, path, "---\nstatus: draft\n---\n")
+    if code != 2:
+        errors.append(
+            f"TC-75: the hook returned the exit code {code} for another phase. "
+            f"The test expects the code 2. The output holds '{output.strip()}'"
+        )
+    return errors
+
+
+def check_content_guard_allows_no_approver():
+    """Check TC-76. The hook allows a write whose content holds the approver 'null'."""
+    errors = []
+    bash = find_bash()
+    if bash is None:
+        return ["TC-76: the platform holds no shell that runs the hook"]
+    task_dir = restore_task()
+    path = task_dir / "03-design.md"
+    code, output = run_write_hook(bash, path, "---\napproved_by: null\n---\n")
+    if code != 0:
+        errors.append(
+            f"TC-76: the hook returned the exit code {code} for a write with no approver. "
+            f"The test expects the code 0. The output holds '{output.strip()}'"
+        )
+    return errors
+
+
+def check_report_names_every_task():
+    """Check TC-102. The report of the gate names the task and the status of every phase."""
+    errors = []
+    task_dir = restore_task()
+    environment = dict(os.environ)
+    environment["CLAUDE_PROJECT_DIR"] = str(TEMP)
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "phase-gate.py"), "report"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=str(TEMP),
+        env=environment,
+    )
+    output = result.stdout + result.stderr
+    shutil.rmtree(task_dir, ignore_errors=True)
+    if result.returncode != 0:
+        errors.append(
+            f"TC-102: the report returned the code {result.returncode}. The test expects the code 0. "
+            f"The output holds '{output.strip()}'"
+        )
+    if TASK not in output:
+        errors.append(
+            f"TC-102: the report printed '{output.strip()}'. The test expects the id of the task"
+        )
+    for phase in ["enrich", "research", "design", "plan", "implement", "verify"]:
+        if phase not in output:
+            errors.append(
+                f"TC-102: the report printed '{output.strip()}'. The test expects the phase '{phase}'"
+            )
+    return errors
+
+
+def check_attempts_count():
+    """Check TC-70. The script counts the attempt of a failed phase."""
+    errors = []
+    task_dir = restore_task()
+    write_state(task_dir, set_research_red)
+    code, output = run_advance([TASK, "research", "review_required", "--actor", "agent"])
+    attempts = read_attempts(task_dir, "research")
+    if code != 0:
+        errors.append(
+            f"TC-70: the script returned the code {code}. The test expects the code 0. "
+            f"The output holds '{output.strip()}'"
+        )
+    if attempts != 1:
+        errors.append(
+            f"TC-70: the phase 'research' holds {attempts} attempts. "
+            f"The test expects the counter 1 after the first failure"
+        )
+    code, output = run_advance([TASK, "research", "completed", "--actor", "agent"])
+    attempts = read_attempts(task_dir, "research")
+    if code != 0:
+        errors.append(
+            f"TC-70: the close returned the code {code}. The test expects the code 0. "
+            f"The output holds '{output.strip()}'"
+        )
+    if attempts != 1:
+        errors.append(
+            f"TC-70: the phase 'research' holds {attempts} attempts. "
+            f"The test expects the counter 1 after the close of the phase"
+        )
+    return errors
 
 
 def check_allow():
@@ -710,6 +1131,22 @@ def main():
             check_research_blindness,
             check_research_source_outside_the_project,
             check_research_sections,
+            check_red_gate_blocks,
+            check_red_gate_names_the_phase,
+            check_red_gate_asks_the_user,
+            check_script_refuses_wrong_order,
+            check_attempts_limit,
+            check_attempts_reset,
+            check_hook_asks_for_the_reset,
+            check_hook_denies_the_reset_without_a_user,
+            check_attempts_count,
+            check_content_guard_refuses_an_approval,
+            check_content_guard_refuses_an_approver,
+            check_content_guard_allows_a_draft,
+            check_owner_may_write_its_artifact,
+            check_other_phase_may_not_write_the_artifact,
+            check_content_guard_allows_no_approver,
+            check_report_names_every_task,
         ],
         CASES,
     )

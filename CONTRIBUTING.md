@@ -10,6 +10,7 @@ Thank you for the work on the framework. This file holds the practical rules of 
 | `docs/` | The documentation of the framework. `docs/ARCHITECTURE.md` is the entry point. |
 | `aisdlc/docs/` | The policy and the knowledge base of the framework. |
 | `tests/` | The checks of the framework. Every suite builds its fixture in a temporary directory. |
+| `tests/mutation/` | The harness of the mutation testing. It finds the weak places of the coverage. |
 | `.github/workflows/` | The pipeline. It runs the checks on every pull request. |
 
 The framework holds no task of its own. The tasks of the users live in their own repository.
@@ -34,9 +35,17 @@ cd aisdlc
 bash tests/run-checks.sh
 ```
 
-The script prints one line per check. It runs the validators and the test suites. It writes no file of the repository.
+The script prints one line per check. It runs the validators and the test suites. It writes no file of the repository. The script fixes the root of the project, so a run from another folder checks the same project.
 
 The script `tests/pre-commit.sh` runs the same checks. It also checks the whitespace of the diff. Run it before every commit.
+
+The harness of the mutation testing lives under `tests/mutation/`. It runs in the pipeline on the schedule:
+
+```bash
+bash tests/mutation/run-mutation.sh
+```
+
+The harness changes one place of the source at a time and runs the checks against the change. A change that no check sees names a weak place of the coverage. The run fails when the score of the mutation sits under the limit.
 
 ## The way of work
 

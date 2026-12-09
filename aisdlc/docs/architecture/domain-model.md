@@ -55,7 +55,7 @@ The phase `/aisdlc:route` sets the routing before the first phase.
 | `in_progress` | The phase runs now. |
 | `review_required` | The gate rejected the artifact. The task returns to the phase. |
 | `approved` | The user approved the artifact. |
-| `completed` | The gate of the phase passed. |
+| `completed` | The gate of the phase passed. The phase needs no decision of the user. |
 | `rejected` | The user rejected the artifact. |
 | `blocked` | The phase cannot run. |
 | `skipped` | The routing leaves the phase out. |
@@ -78,10 +78,11 @@ stateDiagram-v2
 
 1. The agent creates the artifact and proposes the transition.
 2. The script checks the artifact and the criteria.
-3. The human gate sets `approved` for the phases that need the decision.
-4. A phase may not be skipped.
-5. A change of an approved artifact invalidates the dependent phases.
-6. Every transition adds a journal entry.
+3. The human gate sets `approved` for the phases that need the decision. The phases `enrich`, `design`, `plan`, and `verify` need the decision.
+4. The status `completed` closes the phases `research`, `qa-plan`, and `implement`. The script refuses it for every other phase.
+5. A phase may not be skipped.
+6. A change of an approved artifact invalidates the dependent phases.
+7. Every transition adds a journal entry.
 
 ## Artifact
 

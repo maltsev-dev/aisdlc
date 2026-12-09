@@ -61,7 +61,20 @@ def check_shell(path):
 
 
 def check_diff():
-    """Return the message of the check. Return an empty string when the diff is clean."""
+    """Return the message of the check. Return an empty string when the diff is clean.
+
+    The function returns an empty string when the project holds no repository.
+    The command of the git fails outside a repository.
+    """
+    result = subprocess.run(
+        ["git", "-C", str(aisdlc.ROOT), "rev-parse", "--git-dir"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    if result.returncode != 0:
+        return ""
     result = subprocess.run(
         ["git", "-C", str(aisdlc.ROOT), "diff", "--check"],
         capture_output=True,
@@ -76,8 +89,12 @@ def check_diff():
 
 def rule_of_the_path(path):
     """Return the rule that the changed path triggers. Return an empty string when no rule applies."""
-    normalized = str(path).replace("\\", "/").lower()
-    plugin_root = str(PLUGIN_ROOT).replace("\\", "/").lower()
+    try:
+        resolved = str(Path(path).resolve())
+    except OSError:
+        resolved = str(path)
+    normalized = resolved.replace("\\", "/").lower()
+    plugin_root = str(PLUGIN_ROOT.resolve()).replace("\\", "/").lower()
     if plugin_root in normalized:
         return (
             f"post-edit: the path '{path}' belongs to the plugin. "
