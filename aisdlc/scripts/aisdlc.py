@@ -119,7 +119,15 @@ REQUIRED_SECTIONS = {
         "## Open questions",
     ],
     "01-questions.md": ["## Questions"],
-    "02-research.md": ["## Facts", "## Constraints", "## Risks"],
+    "02-research.md": [
+        "## Executive summary",
+        "## Repository map",
+        "## Conventions",
+        "## End-to-end trace",
+        "## Facts",
+        "## Constraints",
+        "## Risks",
+    ],
     "03-design.md": [
         "## Current state",
         "## Target state",
