@@ -5,6 +5,7 @@ The script checks the front-matter, the required sections, and the source links.
 Every message carries the rule that it breaks and the form that passes.
 """
 
+import ntpath
 import re
 import sys
 from pathlib import Path
@@ -136,16 +137,16 @@ def check_research_blindness(task_dir):
     if not path.is_file():
         return errors
     text = path.read_text(encoding="utf-8")
-    facts = aisdlc.section_text(text, "## Facts")
-    if not facts:
-        return errors
-    for line in facts.splitlines():
-        match = SUGGESTION_PATTERN.search(line)
-        if match:
-            errors.append(
-                f"{task_dir.name}: the research artifact holds a proposal in the word '{match.group(0)}'. "
-                f"The rule: the section '## Facts' holds the facts of the live code. It never proposes a solution"
-            )
+    for heading in aisdlc.find_sections(text):
+        body = aisdlc.section_text(text, heading)
+        for line in body.splitlines():
+            match = SUGGESTION_PATTERN.search(line)
+            if match:
+                errors.append(
+                    f"{task_dir.name}: the research artifact holds a proposal in the word "
+                    f"'{match.group(0)}' in the section '{heading}'. "
+                    f"The rule: the report holds the facts of the live code. It never proposes a solution"
+                )
     return errors
 
 
@@ -156,7 +157,23 @@ def check_sources(task_dir):
         return errors
     text = research.read_text(encoding="utf-8")
     for rel_path, line in aisdlc.SOURCE_PATTERN.findall(text):
-        target = aisdlc.ROOT / rel_path
+        source = Path(rel_path)
+        # The term 'ntpath.isabs' catches an absolute Windows path on a POSIX system.
+        # The check then behaves the same on every platform.
+        if source.is_absolute() or source.drive or source.root or ntpath.isabs(rel_path):
+            errors.append(
+                f"{task_dir.name}: the source '{rel_path}' sits outside the project. "
+                f"The rule: every fact carries a `path:line` link to a file of the project"
+            )
+            continue
+        target = (aisdlc.ROOT / source).resolve()
+        root = aisdlc.ROOT.resolve()
+        if not target.is_relative_to(root):
+            errors.append(
+                f"{task_dir.name}: the source '{rel_path}' sits outside the project. "
+                f"The rule: every fact carries a `path:line` link to a file of the project"
+            )
+            continue
         if not target.is_file():
             errors.append(
                 f"{task_dir.name}: the source '{rel_path}' does not exist. "

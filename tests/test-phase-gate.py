@@ -35,7 +35,7 @@ import runner  # noqa: E402
 
 TASK = fixture.TASK_ID
 
-CASES = 11
+CASES = 14
 
 spec = importlib.util.spec_from_file_location("phase_gate", SCRIPTS / "phase-gate.py")
 gate = importlib.util.module_from_spec(spec)
@@ -175,6 +175,17 @@ def set_qa_plan(state):
     state["phases"]["qa-plan"]["status"] = "in_progress"
 
 
+def set_design(state):
+    """Put the task at the phase 'design'. The phase 'research' is approved."""
+    state["current_phase"] = "design"
+    for name in aisdlc.PHASES:
+        state["phases"][name]["status"] = "pending"
+        state["phases"][name]["approved_by"] = None
+    for name in ["enrich", "research"]:
+        state["phases"][name]["status"] = "approved"
+        state["phases"][name]["approved_by"] = "demo-user"
+
+
 def set_plan_running(state):
     """Put the task at the phase 'plan'. The phase runs."""
     set_qa_plan(state)
@@ -183,7 +194,7 @@ def set_plan_running(state):
     state["phases"]["plan"]["status"] = "in_progress"
 
 
-def blockers_for(changes, target, remove=(), damage=(), template=()):
+def blockers_for(changes, target, remove=(), damage=(), template=(), content=None):
     """Return the blockers that the gate returns for the target phase."""
     task_dir = restore_task()
     write_state(task_dir, changes)
@@ -202,6 +213,9 @@ def blockers_for(changes, target, remove=(), damage=(), template=()):
             source.read_text(encoding="utf-8").replace("<TASK-ID>", TASK),
             encoding="utf-8",
         )
+
+    for name, text in (content or {}).items():
+        (task_dir / name).write_text(text, encoding="utf-8")
 
     aisdlc.ROOT = TEMP
     aisdlc.TASKS_DIR = TEMP / "aisdlc" / "docs" / "tasks"
@@ -495,6 +509,147 @@ def check_template_artifact():
     return errors
 
 
+def check_research_blindness():
+    """Check that the gate blocks a design whose report holds a proposal."""
+    errors = []
+    header = fixture.build_header(
+        "research", TASK, ["00-context.md", "00-enrich.md"], "approved", fixture.APPROVER
+    )
+    body = """# Research
+
+## Executive summary
+
+The framework runs the phases of a task.
+
+## Repository map
+
+- `aisdlc/scripts/` holds the validators.
+
+## Conventions
+
+- The developer should call the script `advance-state.py`.
+
+## End-to-end trace
+
+1. The skill reads the state of the task.
+
+## Facts
+
+- The module `aisdlc.py` holds the phase order (`aisdlc/scripts/aisdlc.py:71`).
+
+## Constraints
+
+- The scripts find the root of the project at runtime.
+
+## Risks
+
+- The fixture depends on the layout of the repository.
+"""
+    blockers = blockers_for(
+        set_design, "design", content={"02-research.md": header + body}
+    )
+    expected = "proposal"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(
+            f"the gate returned the blockers {blockers}. "
+            f"The test expects the blocker '{expected}'"
+        )
+    return errors
+
+
+def check_research_source_outside_the_project():
+    """Check that the gate blocks a design whose report holds a source outside the project."""
+    errors = []
+    header = fixture.build_header(
+        "research", TASK, ["00-context.md", "00-enrich.md"], "approved", fixture.APPROVER
+    )
+    body = """# Research
+
+## Executive summary
+
+The framework runs the phases of a task.
+
+## Repository map
+
+- `aisdlc/scripts/` holds the validators.
+
+## Conventions
+
+- The scripts use the standard library only.
+
+## End-to-end trace
+
+1. The skill reads the state of the task.
+
+## Facts
+
+- The module `aisdlc.py` holds the phase order (`aisdlc/scripts/aisdlc.py:71`).
+- The source sits outside the project (`C:/Windows/System32/drivers/etc/hosts:1`).
+
+## Constraints
+
+- The scripts find the root of the project at runtime.
+
+## Risks
+
+- The fixture depends on the layout of the repository.
+"""
+    blockers = blockers_for(
+        set_design, "design", content={"02-research.md": header + body}
+    )
+    expected = "outside the project"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(
+            f"the gate returned the blockers {blockers}. "
+            f"The test expects the blocker '{expected}'"
+        )
+    return errors
+
+
+def check_research_sections():
+    """Check that the gate blocks a design whose report misses a section of the contract."""
+    errors = []
+    header = fixture.build_header(
+        "research", TASK, ["00-context.md", "00-enrich.md"], "approved", fixture.APPROVER
+    )
+    body = """# Research
+
+## Executive summary
+
+The framework runs the phases of a task.
+
+## Conventions
+
+- The scripts use the standard library only.
+
+## End-to-end trace
+
+1. The skill reads the state of the task.
+
+## Facts
+
+- The module `aisdlc.py` holds the phase order (`aisdlc/scripts/aisdlc.py:71`).
+
+## Constraints
+
+- The scripts find the root of the project at runtime.
+
+## Risks
+
+- The fixture depends on the layout of the repository.
+"""
+    blockers = blockers_for(
+        set_design, "design", content={"02-research.md": header + body}
+    )
+    expected = "lacks '## Repository map'"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(
+            f"the gate returned the blockers {blockers}. "
+            f"The test expects the blocker '{expected}'"
+        )
+    return errors
+
+
 def main():
     global TEMP, PRISTINE
 
@@ -517,6 +672,9 @@ def main():
             check_return,
             check_protection,
             check_template_artifact,
+            check_research_blindness,
+            check_research_source_outside_the_project,
+            check_research_sections,
         ],
         CASES,
     )

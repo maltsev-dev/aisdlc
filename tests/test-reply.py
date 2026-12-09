@@ -25,7 +25,7 @@ HOOKS = PLUGIN_ROOT / "hooks"
 
 import runner  # noqa: E402
 
-CASES = 5
+CASES = 6
 
 TEMP = Path(tempfile.mkdtemp(prefix="aisdlc-test-"))
 SKIP_NAMES = {".git", ".worktrees", "__pycache__"}
@@ -199,6 +199,42 @@ def check_footer_of_new_task():
     return errors
 
 
+def check_footer_after_research():
+    """Check TC-06. The footer names the next phase of the routing after the research."""
+    errors = []
+    path = aisdlc.TASKS_DIR / TASK / "state.json"
+    state = json.loads(path.read_text(encoding="utf-8"))
+    state["routing"]["phases"] = [
+        "enrich",
+        "research",
+        "qa-plan",
+        "plan",
+        "implement",
+        "verify",
+    ]
+    state["routing"]["skipped_phases"] = ["design"]
+    for name in aisdlc.PHASES:
+        state["phases"][name]["status"] = "pending"
+        state["phases"][name]["approved_by"] = None
+    for name in ["route", "enrich"]:
+        state["phases"][name]["status"] = "approved"
+    state["current_phase"] = "enrich"
+    path.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    code, out, err = run_script(
+        "advance-state.py",
+        [TASK, "research", "completed", "--actor", "test", "--arm-next"],
+    )
+    if code != 0:
+        return [f"TC-06: the script advance-state failed ({err.strip()})"]
+
+    lines = footer()
+    expected = ["Phase: qa-plan — queued", "Next: /aisdlc:qa-plan TASK-001"]
+    if lines != expected:
+        errors.append(f"TC-06: the footer holds {lines}. The test expects {expected}")
+    return errors
+
+
 def main():
     fixture.build(TEMP, TASK)
 
@@ -210,6 +246,7 @@ def main():
             check_trigger,
             check_footer_of_running_phase,
             check_footer_of_new_task,
+            check_footer_after_research,
         ],
         CASES,
     )

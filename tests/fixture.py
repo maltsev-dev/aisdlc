@@ -94,11 +94,32 @@ None.
         APPROVER,
         """# Research
 
+## Executive summary
+
+The framework runs the phases of a task. The artifacts hold the decisions.
+
+## Repository map
+
+- `aisdlc/scripts/` holds the validators and the state machine.
+- `aisdlc/skills/` holds the steps of every phase.
+- `aisdlc/agents/` holds the roles of the phases.
+
+## Conventions
+
+- The scripts use the standard library only.
+- A phase runs from the skill to the agent and then to the artifact.
+
+## End-to-end trace
+
+1. The skill reads the state of the task.
+2. The validator checks the artifact (`aisdlc/scripts/validate-artifacts.py:28`).
+3. The script moves the task to the next phase (`aisdlc/scripts/advance-state.py:86`).
+
 ## Facts
 
-- The module `aisdlc.py` holds the phase order and the artifact contract.
+- The module `aisdlc.py` holds the phase order and the artifact contract (`aisdlc/scripts/aisdlc.py:4`).
 - The README of the plugin holds the layout of the plugin: `README.md:1`.
-- The scripts of the framework use the standard library only.
+- The scripts of the framework use the standard library only (`aisdlc/scripts/aisdlc.py:5`).
 
 ## Constraints
 

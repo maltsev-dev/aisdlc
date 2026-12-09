@@ -159,6 +159,71 @@ def check_principles():
     return errors
 
 
+def check_researcher_agent():
+    """Return the errors of the agent 'researcher'."""
+    errors = []
+    path = PLUGIN_ROOT / "agents" / "researcher.md"
+    if not path.is_file():
+        return [f"the agent 'researcher' is missing at {path}"]
+
+    text = path.read_text(encoding="utf-8")
+    meta = aisdlc.read_front_matter(path)
+    tools = [tool.strip() for tool in (meta.get("tools") or "").split(",")]
+    if "Task" not in tools:
+        errors.append(
+            "the agent 'researcher' does not hold the tool 'Task'. "
+            "The rule: the researcher launches the subagents of the exploration"
+        )
+
+    for marker in ["CLAUDE.md", "AGENTS.md"]:
+        if marker not in text:
+            errors.append(
+                f"the agent 'researcher' does not name the document '{marker}'. "
+                "The rule: the researcher does not read the documents of the repository"
+            )
+
+    for stage in ["reconnaissance", "skeleton", "trace", "synthesis"]:
+        if stage not in text.lower():
+            errors.append(
+                f"the agent 'researcher' does not name the stage '{stage}'. "
+                "The rule: the exploration holds four stages"
+            )
+
+    for section in aisdlc.REQUIRED_SECTIONS.get("02-research.md", []):
+        if section not in text:
+            errors.append(
+                f"the agent 'researcher' does not name the section '{section}'. "
+                "The rule: the agent writes the sections of the contract"
+            )
+    return errors
+
+
+def check_research_skill():
+    """Return the errors of the skill 'research'."""
+    errors = []
+    path = PLUGIN_ROOT / "skills" / "research" / "SKILL.md"
+    if not path.is_file():
+        return [f"the skill 'research' is missing at {path}"]
+
+    text = path.read_text(encoding="utf-8")
+    if "`Skill`" not in text:
+        errors.append(
+            "the skill 'research' does not name the tool 'Skill'. "
+            "The rule: the phase 'research' starts the next phase of the routing with the tool 'Skill'"
+        )
+    if "routing" not in text:
+        errors.append(
+            "the skill 'research' does not name the routing. "
+            "The rule: the phase 'research' starts the next phase of the routing, not a fixed phase"
+        )
+    if "reply.py" not in text:
+        errors.append(
+            "the skill 'research' does not name the script 'reply.py'. "
+            "The rule: the line 'Next' of the script names the next phase of the routing"
+        )
+    return errors
+
+
 def check_templates():
     """Return the errors of the templates of the artifacts.
 
@@ -242,6 +307,8 @@ def main():
         check_manifest()
         + check_components()
         + check_principles()
+        + check_researcher_agent()
+        + check_research_skill()
         + check_templates()
         + check_state_schema()
     )
