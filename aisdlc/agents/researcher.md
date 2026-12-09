@@ -64,7 +64,7 @@ Then reply with three lines and nothing else:
 
     <the result in one or two sentences>
     Phase: research — <the status from state.json>
-    Next: /aisdlc:design <TASK-ID>
+    Next: <the command of the next phase of the routing>
 
 ## Completion criteria
 
