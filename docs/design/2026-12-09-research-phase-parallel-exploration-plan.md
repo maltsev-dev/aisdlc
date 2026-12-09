@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** The researcher explores the repository with subagents, writes a report with seven sections, and the phase hands the task over to the design phase by itself.
+**Goal:** The researcher explores the repository with subagents. It writes a report with seven sections. The phase hands the task over to the next phase of the routing by itself.
 
 **Architecture:** The agent `aisdlc:researcher` becomes the coordinator of the exploration. It gains the tool `Task`. It launches the agents `Explore` with a narrow brief per stage. The coordinator writes the single artifact `02-research.md`. The contract of the sections lives in `aisdlc/scripts/aisdlc.py`. The validator reads every section of the report.
 
@@ -570,7 +570,7 @@ Expected: FAILED. The output names the tool `Task`, the document `CLAUDE.md`, th
 
 - [ ] **Step 3: Write the agent**
 
-Replace the file `aisdlc/agents/researcher.md` with the file below. The file keeps the front matter, the name, the description, the link to the rules of the role, and the reply of three lines.
+Replace the file `aisdlc/agents/researcher.md` with the file below. The file keeps the front matter, the name, and the description. It keeps the link to the rules of the role and the reply of three lines.
 
 ```markdown
 ---
@@ -596,7 +596,7 @@ Run the four stages in order. Every stage launches the subagents `Explore`. Give
 1. The reconnaissance. Build the tree of the directories with a depth of two or three. Read the manifests and the configuration. Name the languages, the frameworks, the commands of the build, the test, and the run. Name the style of the architecture.
 2. The skeleton. Find the entry points, the routes, the commands, the workers, and the tasks. Find the layer of the data, the schemas, the migrations, and the models. Name the core of the project.
 3. The trace. Follow one or two main flows from the entry point to the data and back. Record the patterns, the layers, the dependency rules, the errors, the logs, the transactions, and the state. Read the last commits of git and the files that change most.
-4. The synthesis. Find the cycles, the tight coupling, the places where the project breaks its own rules, and the tests that cover the critical logic.
+4. The synthesis. Find the cycles and the tight coupling. Find the places where the project breaks its own rules. Find the tests that cover the critical logic.
 
 ## The rules of the exploration
 
@@ -766,7 +766,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
 
 1. Read `00-context.md` when the phase `enrich` ran. The file holds the description of the user. Read `00-enrich.md` when the phase `enrich` ran. Extract the questions about the current system. The contract holds the rule of the skipped phases.
 2. Write `aisdlc/docs/tasks/<TASK-ID>/01-questions.md`. Keep only the questions about the current code.
-3. Launch the agent `aisdlc:researcher`. Give it the questions, the domain, and the constraints. Give it the path `aisdlc/docs/tasks/<TASK-ID>/02-research.md`. Give it no target architecture. The agent holds the four stages, the rules of the exploration, and the sections of the report in its own instructions.
+3. Launch the agent `aisdlc:researcher`. Give it the questions, the domain, and the constraints. Give it the path `aisdlc/docs/tasks/<TASK-ID>/02-research.md`. Give it no target architecture. The agent holds the four stages and the rules of the exploration. It holds the sections of the report in its own instructions.
 4. Read `02-research.md`. Check that every fact carries a `path:line` link. Check that every section of the contract holds a result.
 5. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/validate-artifacts.py`. It checks the links.
 6. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> research completed --actor <name> --arm-next`. The flag arms the next phase.

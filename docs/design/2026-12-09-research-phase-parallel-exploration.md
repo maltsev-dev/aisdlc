@@ -4,7 +4,7 @@
 
 The research phase prepares the design. It must show how the target repository works today. The current agent reads the code alone, with 25 turns, and reports three sections. The result is too small for the design phase.
 
-The change gives the researcher the parallel exploration, a four stage plan, a report that holds the map of the repository, and a handover to the design phase without a manual step.
+The change gives the researcher the parallel exploration. It gives a four stage plan. It gives a report that holds the map of the repository. It gives a handover to the next phase without a manual step.
 
 ## Goals
 
@@ -79,7 +79,7 @@ The four stages:
 1. The reconnaissance. The agent builds the tree of the directories with a depth of two or three. It reads the manifests and the configuration. It names the languages, the frameworks, the commands of the build, the test, and the run. It names the style of the architecture.
 2. The skeleton. The agent finds the entry points, the routes, the commands, the workers, and the tasks. It finds the layer of the data, the schemas, the migrations, and the models. It names the core.
 3. The trace. The agent follows one or two main flows from the entry point to the data and back. It records the patterns, the layers, the dependency rules, the errors, the logs, the transactions, and the state. It reads the last commits of git and the files that change most.
-4. The synthesis. The agent finds the cycles, the tight coupling, the places where the project breaks its own rules, and the tests that cover the critical logic.
+4. The synthesis. The agent finds the cycles and the tight coupling. It finds the places where the project breaks its own rules. It finds the tests that cover the critical logic.
 
 Each stage launches the agents `Explore`. Every subagent holds a narrow brief. The subagent reports the facts in its final message. The coordinator writes the artifact. The subagent never writes a file.
 
