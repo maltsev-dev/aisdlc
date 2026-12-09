@@ -382,6 +382,8 @@ Expected: FAILED with 1 error. The list of the blockers holds no word `outside t
 
 In `aisdlc/scripts/validate-artifacts.py`, replace the function `check_sources` with the function below. The function resolves the source against the root of the project. It rejects an absolute path and a path that leaves the root.
 
+The module imports `ntpath`. The term `ntpath.isabs` catches an absolute Windows path on a POSIX system. The check then behaves the same on every platform.
+
 ```python
 def check_sources(task_dir):
     errors = []
@@ -391,7 +393,7 @@ def check_sources(task_dir):
     text = research.read_text(encoding="utf-8")
     for rel_path, line in aisdlc.SOURCE_PATTERN.findall(text):
         source = Path(rel_path)
-        if source.is_absolute() or source.drive or source.root:
+        if source.is_absolute() or source.drive or source.root or ntpath.isabs(rel_path):
             errors.append(
                 f"{task_dir.name}: the source '{rel_path}' sits outside the project. "
                 f"The rule: every fact carries a `path:line` link to a file of the project"
