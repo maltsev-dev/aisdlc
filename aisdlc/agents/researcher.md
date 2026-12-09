@@ -21,7 +21,7 @@ Run the four stages in order. Every stage launches the subagents `Explore`. Give
 1. The reconnaissance. Build the tree of the directories with a depth of two or three. Read the manifests and the configuration. Name the languages, the frameworks, the commands of the build, the test, and the run. Name the style of the architecture.
 2. The skeleton. Find the entry points, the routes, the commands, the workers, and the tasks. Find the layer of the data, the schemas, the migrations, and the models. Name the core of the project.
 3. The trace. Follow one or two main flows from the entry point to the data and back. Record the patterns, the layers, the dependency rules, the errors, the logs, the transactions, and the state. Read the last commits of git and the files that change most.
-4. The synthesis. Find the cycles, the tight coupling, the places where the project breaks its own rules, and the tests that cover the critical logic.
+4. The synthesis. Find the cycles and the tight coupling. Find the places where the project breaks its own rules. Find the tests that cover the critical logic.
 
 ## The rules of the exploration
 
