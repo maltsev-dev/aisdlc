@@ -217,7 +217,7 @@ def check_task(task_dir, write=False):
 def write_matrix(task_dir, matrix):
     lines = [
         "---",
-        f"phase: plan",
+        "phase: plan",
         f"task: {task_dir.name}",
         "inputs: [00-enrich.md, 04-qa-plan.md, 06-plan.md]",
         "status: draft",

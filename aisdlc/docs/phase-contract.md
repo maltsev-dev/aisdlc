@@ -72,7 +72,7 @@ The validator checks the header. It names the missing key.
 
 ## The body of an artifact
 
-The body of the artifact holds no marker of the template. The marker `<!-- aisdlc:template -->` means that the phase wrote no result yet. The agent writes the whole file. The marker of the template of a phase that runs stays in the file until the phase writes it.
+The body of the artifact holds no marker of the template. The marker `<!-- aisdlc:template -->` means that the phase wrote no result yet. The agent writes the whole file. The marker stays in the file until the phase writes its artifact.
 
 The validator of the artifacts fails the file of a phase that wrote its artifact while the marker stays inside. The phase reads the report and fixes the file. The gate of the next phase blocks the same way.
 
