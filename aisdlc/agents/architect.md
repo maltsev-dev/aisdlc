@@ -37,7 +37,9 @@ Then reply with three lines and nothing else:
 
     <the result in one or two sentences>
     Phase: design — <the status from state.json>
-    Next: /aisdlc:qa-plan <TASK-ID>
+    Next: /aisdlc:<the next phase of the routing> <TASK-ID>
+
+Read the next phase from the field `routing.phases` of the state file. Write `Next: none` when the phase `design` is the last phase of the routing.
 
 ## Completion criteria
 

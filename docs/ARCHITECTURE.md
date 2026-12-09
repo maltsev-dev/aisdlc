@@ -91,20 +91,21 @@ The phase `/aisdlc:route` decides which phases the task needs. The profiles live
 
 | Type | Phases | Note |
 |---|---|---|
-| feature | the full cycle | The design and the QA plan are required. |
+| feature | the design and the QA plan | The design and the QA plan are required. |
 | bugfix | without the design | The research runs blind. The first step writes the failing test. |
-| refactor | with the design | The design fixes the target structure. |
-| tests | with the QA plan only | The implementation writes the tests. |
+| refactor | with the design and the QA plan | The design fixes the target structure. |
+| tests | with the QA plan | The implementation writes the tests. |
 | docs | without the design and the QA plan | The implementation changes the text only. |
 | chore | without the design and the QA plan | The implementation changes the configuration. |
-| spike | the research only | The artifact holds the comparison of the options. |
+| spike | the brief and the research | The artifact holds the comparison of the options. |
 
 | Size | Minimum phases |
 |---|---|
-| trivial | implement, verify |
 | small | enrich, plan, implement, verify |
 | medium | enrich, research, plan, implement, verify |
 | large | the full cycle |
+
+The phases of the type hold the phases that the type always needs and the phases that the type never runs. The size holds the minimum of the work. The size `trivial` has no row of its own. The router reads it as the size `small`, so that every task holds a brief and a plan.
 
 The router proposes. The user confirms. The script stores the decision in the field `routing` of `state.json` and marks the skipped phases with the status `skipped`. A phase that the routing skips leaves no artifact. A phase reads only the artifacts of the phases that run.
 
@@ -229,7 +230,7 @@ The user resets the counter with `advance-state.py <TASK-ID> <PHASE> in_progress
 | 2 research | `01-questions.md`, `02-research.md` | `validate-artifacts` checks every `path:line` link and rejects the proposal words | `aisdlc:researcher` writes | — |
 | 3 design | `03-design.md` | `validate-artifacts` checks the draft | `aisdlc:arch-judge` checks the design against ARCH-001 and ARCH-002 | Approves the design |
 | 4 qa-plan | `04-qa-plan.md` | `validate-traceability` checks the chain `AC → TC` | `aisdlc:qa-planner` writes | The file is protected from the agent |
-| 5 plan | `05-outline.md`, `06-plan.md` | `validate-phase-graph` checks the cycle, the check, and the criterion | `aisdlc:planner` writes | Approves the outline |
+| 5 plan | `05-outline.md`, `06-plan.md` | `validate-phase-graph` checks the cycle, the check, and the criterion | The skill `plan` writes. The agent `aisdlc:planner` holds the rules of the role | Approves the outline |
 | 6 implement | `06-implement.md` | The check command of the step. The hooks. The CI | `aisdlc:implementer` writes | — |
 | 7 verify | `07-review.md` | `task.py cleanup`. The check commands run twice. The count of the open findings must be zero | `aisdlc:arch-judge` and `aisdlc:code-reviewer` read the diff | Approves by the risk |
 

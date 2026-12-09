@@ -30,7 +30,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/operator.md` for the ru
 5. Write `aisdlc/docs/tasks/<TASK-ID>/00-enrich.md`. The file starts with the front-matter. The contract holds the header.
 6. Show the summary. Ask the user to confirm it.
 7. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> enrich approved --approved-by <name> --arm-next`. The flag arms the next phase.
-8. Start the next phase: call the tool `Skill` with the skill of the next phase of the routing and the argument `<TASK-ID>`. The next phase is usually `aisdlc:research`. The hook `skill-gate.py` checks the gate. The hook blocks the call when the gate fails. The user may call the phase by hand.
+8. Start the next phase: call the tool `Skill` with the skill of the next phase of the routing and the argument `<TASK-ID>`. The next phase comes from the routing. Read it from the line `Next` of the reply. The hook `skill-gate.py` checks the gate. The hook blocks the call when the gate fails. The user may call the phase by hand.
 
 ## The artifacts
 
@@ -41,7 +41,7 @@ The phase holds two files.
 | `00-context.md` | the context of the user. The sections are `## Context` and `## Source`. |
 | `00-enrich.md` | the brief. The sections are `## Goal`, `## Constraints`, `## Out of scope`, `## Acceptance criteria`, `## Assumptions`, `## Open questions`. |
 
-Each acceptance criterion gets an id `REQ-001`. The id sits at the start of the line of the criterion. The validator reads the ids of the section `## Acceptance criteria`.
+Give each acceptance criterion of the brief its own id. The ids run `REQ-001`, `REQ-002`, and so on. The id sits at the start of the line of the criterion. The validator reads the ids of the section `## Acceptance criteria`.
 
 ## Rules
 

@@ -72,7 +72,7 @@ then. Every acceptance criterion of the brief gets one criterion. The ids run `A
 - Every step has a check command and an acceptance criterion.
 - The first cell of the table of the criteria holds the id alone.
 - The graph must have no cycle.
-- Keep one step under 200 to 400 changed lines.
+- Keep one step between 200 and 400 changed lines.
 - Skip the phases that the routing marks as skipped.
 
 ## Reply

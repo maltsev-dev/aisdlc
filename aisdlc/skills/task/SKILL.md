@@ -35,7 +35,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
    - The list is empty → print the table with no row. Report that the project holds no task. Go to the step 6.
 5. Read the argument of the command. The argument decides the path:
    - `new_task` or `new_task <title>` → go to the step 7.
-   - a task id → bind that task with `task.py use <TASK-ID>`. Go to the step 11. Never create a task on this path.
+   - a task id → bind that task with `task.py use <TASK-ID>`. Go to the step 10. Never create a task on this path.
    - nothing → go to the step 6.
 6. Show the picker:
    - The project holds no task → skip the picker. Go to the step 7.
@@ -45,15 +45,15 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
    - One option per task. The label is the task id. The description holds the title and the phase.
    - The last option is `Create a new task`. Its description says that the plugin creates a task and asks where the work happens.
    - The tool offers the option `Other`. The user types the id of a task there, or the text `new_task <title>` to create a task with a title.
-   - The picker holds four options. Show the active tasks first. The other tasks stay in the table of the step 4.
+   - The picker holds one option per task, plus the option `Create a new task`. The tool holds four options at most. Show the active tasks first. The other tasks stay in the table of the step 4.
    - If the tool `AskUserQuestion` is not available, ask the user in the chat. Give the id of every task, the letter of the choice, and the text `new_task <title>`.
    - Read the answer of the user:
-     - a task id → bind that task with `task.py use <TASK-ID>`. Go to the step 11.
+     - a task id → bind that task with `task.py use <TASK-ID>`. Go to the step 10.
      - `new_task <title>` → go to the step 7.
      - `new_task` or `Create a new task` → go to the step 7.
 7. Create the task:
    - With a title: `python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" new "<the title>"`.
-   - Without a title: `python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" new`. The title of the task becomes the id of the task. The id follows the highest id of the project. Never ask the user for the id of a task. Never ask the user for the title of a task. The phase `route` asks the user for the request of the task.
+   - Without a title: `python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" new`. The title of the task becomes the id of the task. The number of the new task is one greater than the highest number of the project. Never ask the user for the id of a task. Never ask the user for the title of a task. The phase `route` asks the user for the request of the task.
    - The command creates the directory of the task, the state file, and the template of every artifact. The documents of the task live in `aisdlc/docs/tasks/<TASK-ID>/`.
    - Take the id of the new task from the output of the command.
 8. Ask where the work happens:
@@ -63,7 +63,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
    - The second option is `Create a new branch`. Its description says that the plugin creates the branch and checks it out in the root working directory.
    - The tool offers the option `Other`. The user types the name of the branch there.
    - The answer `Stay on <the branch of the root>` → run `python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" branch <TASK-ID> --current-branch`.
-   - The answer `Create a new branch` → ask the name of the branch with the tool `AskUserQuestion`. The first option is `task/<TASK-ID>`. The second option is `feature/<the slug of the title>`. The tool offers the option `Other` for the name of the user. Then run `python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" branch <TASK-ID> --branch "<NAME>"`.
+   - The answer `Create a new branch` → ask the name of the branch with the tool `AskUserQuestion`. The first option is `task/<TASK-ID>`. The second option is `feature/<the slug of the title>`. The tool offers the option `Other` for the name of the branch. Then run `python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" branch <TASK-ID> --branch "<NAME>"`.
    - The command creates the branch from the head commit and checks it out in the root working directory. The command records the branch and the base commit in the state of the task. The plugin creates no worktree.
    - If the tool `AskUserQuestion` is not available, ask the user in the chat. Give the branch of the root, the letter of the choice, and the name of the branch.
 9. Bind the new task with `python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" use <TASK-ID>`.

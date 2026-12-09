@@ -30,7 +30,7 @@ claude --plugin-dir aisdlc
 
 | Requirement | Note |
 |---|---|
-| Python 3.9 or later | The hooks find `python3` or `python`. The scripts use the standard library only |
+| Python 3.12 | The hooks find `python3` or `python`. The scripts use the standard library only |
 | A POSIX shell | The hooks run with `sh` on macOS and Linux and with Git Bash on Windows |
 | A git repository | The work happens on the branch of the task in the root working directory |
 | The folder `aisdlc/docs/tasks/` in the target project | The phase `route` creates the folder |

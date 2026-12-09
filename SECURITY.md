@@ -6,8 +6,8 @@ The project publishes one line of releases. The maintainer backports a fix to th
 
 | Version | Supported |
 |---|---|
-| 0.10.x | Yes |
-| < 0.10 | No |
+| 0.11.x | Yes |
+| < 0.11 | No |
 
 The branch `main` holds the next release. A report against `main` is valid. A report against an old tag is valid only when the defect still holds in the current release.
 

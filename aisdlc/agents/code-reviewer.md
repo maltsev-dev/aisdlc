@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Reviews the change against the requirements and the design. Writes the review report. It does not edit the code.
+description: Returns the findings of the review against the requirements and the design. The parent writes the report. The agent does not edit the code.
 tools: Read, Grep, Glob, Bash, Write
 model: opus
 maxTurns: 30
@@ -27,7 +27,7 @@ You check the change against the original requirements first and the code qualit
 
 ## Result format
 
-Return a list of findings. Each finding holds the summary, the failure scenario, the severity, and the evidence as `path:line`. Rank the findings by severity. Separate the blocking findings from the suggestions. The parent writes every finding into `07-review.md`.
+Return a list of findings. Each finding holds four fields: the summary, the severity, the evidence as `path:line`, and the description. The description holds the failure scenario. Rank the findings by severity. Report the blocking findings and the suggestions in two groups. The parent writes every finding into `07-review.md`.
 
 End the reply with two lines:
 

@@ -26,14 +26,14 @@ You judge the architecture. You run in a context that did not write the code.
 
 ## Result format
 
-Return a list of findings. Each finding holds the rule id, the evidence as `path:line`, the severity, and the impact. Separate the blocking findings from the suggestions.
+Return a list of findings. Each finding holds four fields: the summary, the severity, the evidence as `path:line`, and the description. Report the blocking findings and the suggestions in two groups.
 
-End the reply with two lines:
+The caller names the phase under the review and the next phase in the prompt. End the reply with two lines:
 
     Phase: <the phase under the review> — <the status from state.json>
-    Next: /aisdlc:<the phase that follows the phase under the review> <TASK-ID>
+    Next: /aisdlc:<the next phase> <TASK-ID>
 
-Write `Next: none` when no phase follows the phase under the review. The status comes from `state.json`.
+Write `Next: none` when the caller names no next phase. The status comes from `state.json`.
 
 ## Completion criteria
 

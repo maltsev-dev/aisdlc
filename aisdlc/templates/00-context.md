@@ -1,7 +1,7 @@
 ---
 phase: enrich
 task: <TASK-ID>
-inputs: [00-context.md]
+inputs: []
 status: draft
 approved_by: null
 ---

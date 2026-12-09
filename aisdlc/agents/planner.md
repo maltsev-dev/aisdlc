@@ -52,13 +52,15 @@ Then reply with three lines and nothing else:
 
     <the result in one or two sentences>
     Phase: plan — <the status from state.json>
-    Next: /aisdlc:implement <TASK-ID> <STEP-ID>
+    Next: /aisdlc:<the next phase of the routing> <TASK-ID>
+
+Read the next phase from the field `routing.phases` of the state file. Write `Next: none` when the phase `plan` is the last phase of the routing.
 
 ## Completion criteria
 
 - The graph has no cycle. The validator checks it.
 - Every step has a check command and a criterion.
-- Every step stays under 400 changed lines.
+- Every step stays between 200 and 400 changed lines.
 
 ## Engineering rules
 

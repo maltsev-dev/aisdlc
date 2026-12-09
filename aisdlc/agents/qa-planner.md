@@ -31,7 +31,7 @@ The parent gives the path of the file. Write that path. The path is `aisdlc/docs
 
 Write the sections `## Scenarios`, `## Traceability`, `## Coverage target`. Each scenario gets the id `TC-01`.
 
-Give every criterion of the brief its own id `AC-1`. The criterion `AC-1` covers the requirement `REQ-001`, and the criterion `AC-2` covers the requirement `REQ-002`. The plan of the phase `plan` reuses the same ids.
+Give each criterion of the brief its own id. The ids run `AC-1`, `AC-2`, and so on. The criterion `AC-1` covers the requirement `REQ-001`, and the criterion `AC-2` covers the requirement `REQ-002`. The plan of the phase `plan` reuses the same ids.
 
 The traceability table holds two columns. The first cell holds the id of the criterion alone. The second cell holds the ids of the scenarios.
 

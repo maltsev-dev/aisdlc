@@ -44,7 +44,7 @@ Return the changed paths, the commit message, the hash of the commit, and the re
 
 The file holds the sections `## Steps` and `## Commands and results`.
 
-Write the hash of the commit in the section `## Steps`. The cell holds the hash. The parent reads that cell to close the phase.
+Write the row of the step in the section `## Steps`. The row holds three cells: the id of the step, the status `done`, and the hash of the commit. The parent reads that row to close the phase.
 
 Then reply with three lines and nothing else:
 

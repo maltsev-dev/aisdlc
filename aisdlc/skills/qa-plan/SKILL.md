@@ -28,7 +28,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/phase-contract.md`. It holds the task id, the g
 
 The artifact holds these sections: `## Scenarios`, `## Traceability`, `## Coverage target`.
 
-Every criterion of the table gets an id `AC-1`. The criterion `AC-1` covers the
+Give each criterion of the brief its own id. The ids run `AC-1`, `AC-2`, and so on. The criterion `AC-1` covers the
 requirement `REQ-001` of the brief. The criterion `AC-2` covers the requirement `REQ-002`.
 
 The table of the section `## Traceability` holds two columns. The first cell holds the id

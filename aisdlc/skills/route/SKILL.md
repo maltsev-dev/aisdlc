@@ -43,22 +43,25 @@ The gate blocks every other phase until the router writes the decision. The phas
 
 | Type | Phases | Note |
 |---|---|---|
-| feature | the full cycle | The design and the QA plan are required. |
+| feature | the design and the QA plan | The design and the QA plan are required. |
 | bugfix | without the design | The research runs blind. The first step writes the failing test. |
-| refactor | with the design | The design fixes the target structure. The QA plan proves the behaviour. |
-| tests | with the QA plan only | The implementation writes the tests. It changes no production code. |
+| refactor | with the design and the QA plan | The design fixes the target structure. The QA plan proves the behaviour. |
+| tests | with the QA plan | The implementation writes the tests. It changes no production code. |
 | docs | without the design and the QA plan | The implementation changes the text only. |
 | chore | without the design and the QA plan | The implementation changes the configuration or the dependency. |
-| spike | the research only | The artifact holds the comparison of the options. |
+| spike | the brief and the research | The artifact holds the comparison of the options. |
+
+The phases of the type hold the phases that the type always needs and the phases that the type never runs. The size holds the minimum of the work.
 
 ## The sizes
 
 | Size | Minimum |
 |---|---|
-| trivial | implement, verify |
 | small | enrich, plan, implement, verify |
 | medium | enrich, research, plan, implement, verify |
 | large | the full cycle |
+
+The size `trivial` has no row of its own. The router reads it as the size `small`, so that every task holds a brief and a plan.
 
 ## Rules
 
