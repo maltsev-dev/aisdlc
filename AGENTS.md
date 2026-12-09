@@ -95,7 +95,7 @@ The key `schema_version` holds the value 1 before the request of the approval an
 
 The script `advance-state.py` writes the file. The hook of the protected paths writes the request of the approval into it. The file sits in the protected paths. The agent never writes it by hand.
 
-The templates of the artifacts live in `aisdlc/templates/`. The command `task.py new` writes them. The marker `<!-- aisdlc:template -->` tells the gate that the artifact holds no result yet. A phase that holds a template blocks the phase that follows it.
+The templates of the artifacts live in `aisdlc/templates/`. The command `task.py new` writes them. The marker `<!-- aisdlc:template -->` tells the gate that the artifact holds no result yet. A phase that holds a template blocks the phase that follows it. The agent writes the whole artifact. The validator of the artifacts fails the file of a phase that wrote its artifact while the marker stays inside.
 
 ## The identifiers and the traceability chain
 
@@ -250,7 +250,7 @@ The directory `aisdlc/docs/tasks/<TASK-ID>/` holds `state.json`, the generated f
 
 `state.json` holds the status. The Markdown files hold the technical decisions. The binding of the sessions lives outside the tasks, in `.claude/aisdlc/sessions/<session-id>.json` and `.claude/aisdlc/locks/<task-id>.lock`. The folder never enters the git.
 
-The script `validate-traceability.py --write` regenerates `traceability.md`. The CI regenerates the file and fails when the Git diff shows a change. Change `04-qa-plan.md` instead. Then run the script.
+The script `validate-traceability.py --write` regenerates `traceability.md`. The phase `plan` runs the script. The CI regenerates the file and fails when the Git diff shows a change. Change `04-qa-plan.md` or `06-plan.md` instead. Then run the script.
 
 ## Review routing
 

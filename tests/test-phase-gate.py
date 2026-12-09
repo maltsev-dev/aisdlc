@@ -35,7 +35,7 @@ import runner  # noqa: E402
 
 TASK = fixture.TASK_ID
 
-CASES = 14
+CASES = 15
 
 spec = importlib.util.spec_from_file_location("phase_gate", SCRIPTS / "phase-gate.py")
 gate = importlib.util.module_from_spec(spec)
@@ -650,6 +650,23 @@ The framework runs the phases of a task.
     return errors
 
 
+def check_stale_marker():
+    """Check that the validator fails the artifact of a phase that kept the marker of the template."""
+    errors = []
+    header = fixture.build_header(
+        "research", TASK, ["00-context.md", "00-enrich.md"], "approved", fixture.APPROVER
+    )
+    body = "<!-- aisdlc:template -->\n\n## Questions\n\n- What holds the state of the task?\n"
+    blockers = blockers_for(set_design, "design", content={"01-questions.md": header + body})
+    expected = "holds the marker of the template"
+    if not any(expected in blocker for blocker in blockers):
+        errors.append(
+            f"the gate returned the blockers {blockers}. "
+            f"The test expects the blocker '{expected}'"
+        )
+    return errors
+
+
 def main():
     global TEMP, PRISTINE
 
@@ -672,6 +689,7 @@ def main():
             check_return,
             check_protection,
             check_template_artifact,
+            check_stale_marker,
             check_research_blindness,
             check_research_source_outside_the_project,
             check_research_sections,

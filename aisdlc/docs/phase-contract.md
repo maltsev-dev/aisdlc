@@ -70,6 +70,12 @@ The value of `status` is `draft` while the phase runs. The script `advance-state
 
 The validator checks the header. It names the missing key.
 
+## The body of an artifact
+
+The body of the artifact holds no marker of the template. The marker `<!-- aisdlc:template -->` means that the phase wrote no result yet. The agent writes the whole file. The marker of the template of a phase that runs stays in the file until the phase writes it.
+
+The validator of the artifacts fails the file of a phase that wrote its artifact while the marker stays inside. The phase reads the report and fixes the file. The gate of the next phase blocks the same way.
+
 ## The approval
 
 The status `approved` is the act of the user. The hook of the protected paths reads the command of the tools `Bash` and `PowerShell`. When the command runs `advance-state.py` with the status `approved`, the hook writes the request of the approval into the state of the task and asks the user. The request holds the phase, the time, the hash of the artifact, the permission mode, and the name of the script.

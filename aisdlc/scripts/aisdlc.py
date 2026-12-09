@@ -96,6 +96,8 @@ STATUSES = [
 
 TERMINAL_STATUSES = ["approved", "completed", "skipped"]
 
+WRITTEN_STATUSES = ["in_progress", "review_required", "approved", "completed"]
+
 TASK_STATUSES = ["active", "blocked", "completed", "cancelled"]
 
 ARTIFACTS = {

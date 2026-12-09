@@ -25,8 +25,9 @@ Read `${CLAUDE_PLUGIN_ROOT}/docs/architecture/principles/planner.md` for the rul
 3. Write `aisdlc/docs/tasks/<TASK-ID>/06-plan.md`. Give one step per phase of the work.
 4. Use vertical slices. Do not plan the whole database first.
 5. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/validate-phase-graph.py`. It checks the graph.
-6. Show the outline to the user. Ask for the approval.
-7. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> plan approved --approved-by <name> --arm-next`. The flag arms the next phase.
+6. Run `python ${CLAUDE_PLUGIN_ROOT}/scripts/validate-traceability.py --write`. It writes the matrix `traceability.md` of the task. The matrix holds the chain `REQ` to `AC` to `TC` to the step.
+7. Show the outline to the user. Ask for the approval.
+8. Close the phase: `python ${CLAUDE_PLUGIN_ROOT}/scripts/advance-state.py <TASK-ID> plan approved --approved-by <name> --arm-next`. The flag arms the next phase.
 
 ## The step format
 

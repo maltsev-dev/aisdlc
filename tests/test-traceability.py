@@ -28,7 +28,7 @@ import runner  # noqa: E402
 
 TASK = fixture.TASK_ID
 
-CASES = 4
+CASES = 5
 
 
 def build_task(changes=None):
@@ -77,12 +77,15 @@ def drop_qa_file(state, task_dir):
         path.unlink()
 
 
-def run_validator(temp):
+def run_validator(temp, write=False):
     """Run the validator on the temporary project. Return the code and the output."""
     environment = dict(os.environ)
     environment["CLAUDE_PROJECT_DIR"] = str(temp)
+    command = [sys.executable, str(VALIDATOR)]
+    if write:
+        command.append("--write")
     result = subprocess.run(
-        [sys.executable, str(VALIDATOR)],
+        command,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -154,6 +157,31 @@ def check_skipped():
     return errors
 
 
+def check_write_matrix():
+    """Check TC-22. The validator writes the matrix of the task with the flag --write."""
+    errors = []
+    temp, task_dir = build_task()
+    code, output = run_validator(temp, write=True)
+    matrix = task_dir / "traceability.md"
+    if not matrix.is_file():
+        errors.append(
+            f"TC-22: the validator with --write wrote no file 'traceability.md'. "
+            f"The output holds '{output.strip()}'"
+        )
+    else:
+        text = matrix.read_text(encoding="utf-8")
+        if "| AC-1 |" not in text:
+            errors.append(
+                f"TC-22: the matrix holds no row of the criterion AC-1. The file holds '{text[:200]}'"
+            )
+        if "phase: plan" not in text:
+            errors.append(
+                f"TC-22: the matrix declares no phase. The file holds '{text[:200]}'"
+            )
+    shutil.rmtree(temp, ignore_errors=True)
+    return errors
+
+
 def main():
     code = runner.run(
         "test-traceability",
@@ -162,6 +190,7 @@ def main():
             check_requirement_without_qa_plan,
             check_qa_plan_coverage,
             check_skipped,
+            check_write_matrix,
         ],
         CASES,
     )
