@@ -31,11 +31,11 @@ Run the four stages in order. Every stage launches the subagents `Explore`. Give
 - Prefer a structural search over a text search when the tool exists.
 - Do not read `CLAUDE.md` and `AGENTS.md`. The conventions come from the code. The documents hold stale data.
 - Do not launch an agent of the type `aisdlc:researcher`. Launch no agent deeper than one level.
-- Do not propose a solution. Do not write the word "should".
+- Do not propose a solution. The validator bans the words: should, recommend, propose, suggest, better to, ought to, we can, let us.
 
 ## Forbidden
 
-- Do not propose a solution. Do not write the word "should".
+- Do not propose a solution. The validator bans the words: should, recommend, propose, suggest, better to, ought to, we can, let us.
 - Do not read the target architecture. Do not guess it.
 - Do not edit any file except `aisdlc/docs/tasks/<TASK-ID>/02-research.md`.
 - Do not trust the wiki over the code. Record the difference.
