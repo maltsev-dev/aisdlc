@@ -36,7 +36,7 @@ import runner  # noqa: E402
 
 TASK = fixture.TASK_ID
 
-CASES = 23
+CASES = 24
 
 APPROVAL_COMMAND = "python aisdlc/scripts/advance-state.py {task} design approved --approved-by demo-user"
 PLAIN_COMMAND = "python aisdlc/scripts/advance-state.py {task} design completed --actor agent"
@@ -528,6 +528,30 @@ def check_missing_artifact():
     return errors
 
 
+def check_stale_marker():
+    """Check TC-46. The script refuses the close when the artifact kept the marker of the template."""
+    errors = []
+    temp, task_dir = build_task(set_version_two_running)
+    path = task_dir / "03-design.md"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("---", "---\n<!-- aisdlc:template -->", 1), encoding="utf-8")
+    code, output = run_script(
+        ADVANCE, [TASK, "design", "completed", "--actor", "agent"], temp
+    )
+    shutil.rmtree(temp, ignore_errors=True)
+    if code != 1:
+        errors.append(
+            f"TC-46: the script returned the code {code} for an artifact that holds the marker of the template. "
+            f"The test expects the code 1. The output holds '{output.strip()}'"
+        )
+    if "holds the marker of the template" not in output:
+        errors.append(
+            f"TC-46: the script reported '{output.strip()}'. "
+            f"The test expects the report 'holds the marker of the template'"
+        )
+    return errors
+
+
 def check_journal():
     """Check TC-40. The journal holds the trace of the request."""
     errors = []
@@ -737,6 +761,7 @@ def main():
             check_indirect_command,
             check_used_request,
             check_missing_artifact,
+            check_stale_marker,
             check_journal,
             check_confirmation,
             check_unconfirmed_request,
