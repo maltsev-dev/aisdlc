@@ -215,7 +215,7 @@ The section `## Findings` of `07-review.md` starts with the line `open-findings:
 Each phase runs in its own context. The artifact carries the state between the phases.
 
 - The `aisdlc:researcher` runs in a fresh context. It receives the questions, not the goal.
-- The `aisdlc:qa-planner` runs in a forked context. It never reads the implementation.
+- The `aisdlc:qa-planner` runs in a clean context. It never reads the implementation. The skill `qa-plan` runs in the main window.
 - The `aisdlc:implementer` runs in the root working directory on the branch of the task.
 - The main window runs the `enrich`, the `design`, and the `plan` phases, because the user answers there.
 - Start a new main session at the boundary of the large stages. The context holds below 40% for a new user. The limit of 60% works for an experienced user.
@@ -227,7 +227,7 @@ The framework follows the CRISPY pattern of HumanLayer.
 | Principle | Where the framework applies it |
 |---|---|
 | Use the control flow for the control flow. | The state machine and the scripts decide the transitions. |
-| Keep the prompt under 40 instructions. | Each skill holds 8 to 12 instructions. |
+| Keep the prompt under 40 instructions. | Each skill holds 5 to 24 instructions. |
 | Keep the stage in its own context. | The context isolation section. |
 | Keep the decision in a Markdown artifact. | The artifact contract. |
 | Confirm the design before the tactical work. | The user approves the design and the outline. |
@@ -261,7 +261,7 @@ The user always reviews the changes to the authentication, the payments, the per
 
 ## Commands
 
-The script `tests/run-checks.sh` holds the single list of the checks. The CI and the hook `tests/pre-commit.sh` call it.
+The script `tests/run-checks.sh` holds the single list of the checks. The CI calls it. The script `tests/pre-commit.sh` runs it before every commit.
 
 ```bash
 bash tests/run-checks.sh                     # the validators and the test suites
@@ -319,7 +319,7 @@ The scripts run under Python. They run on Windows, macOS, and Linux. The shell w
 
 The harness calls the hooks through `aisdlc/hooks/run-hook.sh`. The script finds `python3` or `python` and runs the entry point of the hook. It stays POSIX. The hooks read the tool input as JSON on stdin. They exit with the code 2 when they block the action.
 
-The plugin provides the status line. The script is `aisdlc/scripts/statusline.sh`. The plugin README holds the description of the three rows. The variable `AISDLC_WIDTH` sets the width of the rows.
+The plugin provides the status line. The script is `aisdlc/scripts/statusline.sh`. It holds the description of the three rows. The variable `AISDLC_WIDTH` sets the width of the rows.
 
 ## The return
 

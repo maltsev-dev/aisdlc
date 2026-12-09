@@ -16,12 +16,12 @@ Run the deterministic gates first. They are cheap and they never get tired.
 
 ## The gates between the phases
 
-The command `python aisdlc/scripts/phase-gate.py check <TASK-ID> <phase>` checks the entry of a phase. The hook `aisdlc:hooks/skill-gate.py` runs the same command before the skill starts.
+The command `python aisdlc/scripts/phase-gate.py check <TASK-ID> <phase>` checks the entry of a phase. The hook `aisdlc/hooks/skill-gate.py` runs the same command before the skill starts.
 
 | Transition | The gate blocks the entry when | Owner |
 |---|---|---|
 | → `route` | Nothing. The phase prepares the project | The user |
-| `route` → `enrich` | The field `routing` misses. The map of the paths misses or holds the template marker | The user |
+| `route` → `enrich` | The field `routing` misses. The artifact of the phase `route` misses or holds the template marker | The user |
 | `enrich` → `research` | The phase `enrich` is not approved. Its artifact misses. A validator skipped its check | The script |
 | `research` → `design` | The phase `research` is not completed. Its artifacts miss. A validator skipped its check | The script |
 | `design` → `qa-plan` | The phase `design` is not approved. Its artifact misses. A validator skipped its check | The script |
@@ -90,7 +90,7 @@ A check that could not run never passes. The gate of a phase blocks when a valid
 | `design` | The script checks the draft of `03-design.md`. Then the agent `aisdlc:arch-judge` checks the design against the architecture rules. The user approves it | The script, then the agent, then the user |
 | `qa-plan` | The script checks the traceability matrix | The script |
 | `plan` | The script checks the graph of the steps. The user approves the outline | The script, then the user |
-| `implement` | The check command of the step proves the step. The branch of the task moves to the branch of the agent | The script |
+| `implement` | The check command of the step proves the step. The branch of the task holds the commit of the step | The script |
 | `verify` | The script removes the junk and runs the check commands twice. The agents `aisdlc:arch-judge` and `aisdlc:code-reviewer` read the diff. The count of the open findings must be zero | The script, then the agents |
 
 The script `advance-state.py` refuses to close the phase `verify` while the branch of the task holds junk. The command `task.py cleanup <TASK-ID>` removes it.

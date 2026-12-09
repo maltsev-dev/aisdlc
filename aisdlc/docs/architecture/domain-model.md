@@ -26,11 +26,13 @@ The phase `/aisdlc:route` sets the routing before the first phase.
 |---|---|---|
 | `type` | string | The task type: feature, bugfix, refactor, tests, docs, chore, or spike. |
 | `size` | string | The size: trivial, small, medium, or large. |
-| `schema_version` | integer | The version of the shape of the state. A state without the key is the version 1. |
 | `phases` | list | The phases of the task. The list keeps the phase order. |
 | `skipped_phases` | list | The phases that do not run. Their status is `skipped`. |
 | `specialization` | string | The specialization of the task: backend, frontend, or generic. |
 | `phase_notes` | object | The extra rule of a phase for this task type. |
+| `label` | string | The name of the type of the task. |
+| `scores` | object | The number of the hits of every type. |
+| `decided_at` | string | The time of the decision of the router. |
 
 ## Phase state
 

@@ -203,4 +203,4 @@ def write_state(state_path, state):
     """
     reasons = check_written_state(Path(state_path), state)
     if reasons:
-        raise ApprovalError("; ".join(reasons))
+        raise ApprovalError("\n".join(f"- {reason}" for reason in reasons))

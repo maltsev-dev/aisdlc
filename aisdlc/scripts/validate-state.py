@@ -7,13 +7,122 @@ Every message carries the rule that it breaks and the form that passes.
 
 import json
 import sys
+from pathlib import Path
 
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aisdlc  # noqa: E402
 
 PHASE_KEYS = ["status", "artifact", "inputs", "depends_on", "approved_by"]
 SIZES = ["trivial", "small", "medium", "large"]
 REQUIRED_KEYS = ["task_id", "status", "current_phase", "phases", "journal"]
+SCHEMA_PATH = aisdlc.PLUGIN_ROOT / "schemas" / "state.schema.json"
+
+
+def load_schema():
+    """Return the schema of the state. Return an empty dict when it misses."""
+    if not SCHEMA_PATH.is_file():
+        return {}
+    try:
+        return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {}
+
+
+def check_against_the_schema(task_dir, state):
+    """Check the state against the schema of the framework.
+
+    The schema holds the contract of the state file. The function checks the
+    required keys, the known properties, and the enumerations. A field that
+    the code writes outside the schema fails the check.
+    """
+    schema = load_schema()
+    if not schema:
+        return []
+
+    errors = []
+    properties = schema.get("properties") or {}
+
+    for key in schema.get("required") or []:
+        if key not in state:
+            errors.append(
+                f"{task_dir.name}: the key '{key}' is missing in state.json. "
+                f"The rule: the schema of the state requires the key '{key}'"
+            )
+    for key in state:
+        if key not in properties:
+            errors.append(
+                f"{task_dir.name}: the key '{key}' sits in state.json. "
+                f"The rule: the schema of the state holds no such key"
+            )
+
+    for key, field in [("status", "status"), ("current_phase", "current_phase")]:
+        allowed = (properties.get(field) or {}).get("enum") or []
+        if allowed and state.get(key) not in allowed:
+            errors.append(
+                f"{task_dir.name}: the key '{key}' holds '{state.get(key)}'. "
+                f"The rule: the schema of the state holds the values {', '.join(allowed)}"
+            )
+
+    phase_schema = (properties.get("phases") or {}).get("additionalProperties") or {}
+    known = phase_schema.get("properties") or {}
+    for name, record in (state.get("phases") or {}).items():
+        if not isinstance(record, dict):
+            continue
+        for key in phase_schema.get("required") or []:
+            if key not in record:
+                errors.append(
+                    f"{task_dir.name}: the phase '{name}' holds no key '{key}'. "
+                    f"The rule: the schema of the state requires the key '{key}'"
+                )
+        for key in record:
+            if key not in known:
+                errors.append(
+                    f"{task_dir.name}: the phase '{name}' holds the key '{key}'. "
+                    f"The rule: the schema of the state holds no such key"
+                )
+        allowed = (known.get("status") or {}).get("enum") or []
+        if allowed and record.get("status") not in allowed:
+            errors.append(
+                f"{task_dir.name}: the phase '{name}' holds the status "
+                f"'{record.get('status')}'. The rule: the schema of the state holds the values "
+                f"{', '.join(allowed)}"
+            )
+
+    entry_schema = ((properties.get("journal") or {}).get("items") or {})
+    known_entry = entry_schema.get("properties") or {}
+    for entry in state.get("journal") or []:
+        if not isinstance(entry, dict):
+            continue
+        for key in entry_schema.get("required") or []:
+            if key not in entry:
+                errors.append(
+                    f"{task_dir.name}: a journal entry lacks the key '{key}'. "
+                    f"The rule: the schema of the state requires the key '{key}'"
+                )
+        for key in entry:
+            if key not in known_entry:
+                errors.append(
+                    f"{task_dir.name}: a journal entry holds the key '{key}'. "
+                    f"The rule: the schema of the state holds no such key"
+                )
+
+    routing_schema = properties.get("routing") or {}
+    known_routing = routing_schema.get("properties") or {}
+    routing = state.get("routing")
+    if isinstance(routing, dict):
+        for key in routing_schema.get("required") or []:
+            if key not in routing:
+                errors.append(
+                    f"{task_dir.name}: the routing holds no key '{key}'. "
+                    f"The rule: the schema of the state requires the key '{key}'"
+                )
+        for key in routing:
+            if key not in known_routing:
+                errors.append(
+                    f"{task_dir.name}: the routing holds the key '{key}'. "
+                    f"The rule: the schema of the state holds no such key"
+                )
+    return errors
 
 
 def check_routing(task_dir, routing, phases):
@@ -173,6 +282,8 @@ def check_task(task_dir):
             f"{task_dir.name}: the file state.json is invalid JSON ({exc}). "
             f"The rule: the state holds valid JSON"
         ]
+
+    errors.extend(check_against_the_schema(task_dir, state))
 
     for key in REQUIRED_KEYS:
         if key not in state:

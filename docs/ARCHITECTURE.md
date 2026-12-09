@@ -143,7 +143,7 @@ Each phase runs in its own context. The artifact carries the state between the p
 |---|---|
 | `enrich`, `design`, `plan` | the main window. The user answers there. |
 | `research` | a fresh context. The agent receives the questions, not the goal. |
-| `qa-plan` | a forked context. The agent never reads the implementation. |
+| `qa-plan` | a clean context. The agent never reads the implementation. The skill runs in the main window. |
 | `implement` | the root working directory on the branch of the task. |
 | `verify` | the agents read the diff of the branch. |
 

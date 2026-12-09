@@ -196,6 +196,18 @@ def main():
                 )
                 return 1
 
+            if args.status in ["queued", "pending"] and (
+                (phases.get(args.phase) or {}).get("status") in aisdlc.TERMINAL_STATUSES
+            ):
+                print(
+                    f"advance-state: the phase '{args.phase}' holds the status "
+                    f"'{((phases.get(args.phase) or {}).get('status'))}'. "
+                    f"The status '{args.status}' reopens a closed phase. "
+                    f"The rule: a closed phase moves to the status 'review_required' or 'rejected'",
+                    file=sys.stderr,
+                )
+                return 1
+
             if args.status == "skipped" and args.phase in aisdlc.routed_phases(state):
                 print(
                     f"advance-state: the phase '{args.phase}' runs in the routing of the task. "
