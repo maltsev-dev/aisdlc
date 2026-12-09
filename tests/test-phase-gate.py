@@ -35,7 +35,7 @@ import runner  # noqa: E402
 
 TASK = fixture.TASK_ID
 
-CASES = 15
+CASES = 16
 
 spec = importlib.util.spec_from_file_location("phase_gate", SCRIPTS / "phase-gate.py")
 gate = importlib.util.module_from_spec(spec)
@@ -667,6 +667,22 @@ def check_stale_marker():
     return errors
 
 
+def check_untouched_template():
+    """Check that the validator accepts the artifact of a phase that runs while the file holds the template.
+
+    The phase wrote nothing. The marker of the template stays in the file.
+    """
+    errors = []
+    blockers = blockers_for(set_plan_running, "implement", template=["05-outline.md", "06-plan.md"])
+    expected = "holds the marker of the template"
+    if any(expected in blocker for blocker in blockers):
+        errors.append(
+            f"the gate returned the blockers {blockers}. "
+            f"The test expects no blocker that says '{expected}'"
+        )
+    return errors
+
+
 def main():
     global TEMP, PRISTINE
 
@@ -690,6 +706,7 @@ def main():
             check_protection,
             check_template_artifact,
             check_stale_marker,
+            check_untouched_template,
             check_research_blindness,
             check_research_source_outside_the_project,
             check_research_sections,

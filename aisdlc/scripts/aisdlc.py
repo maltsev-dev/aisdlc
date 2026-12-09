@@ -68,6 +68,40 @@ def artifact_is_template(task_dir, file_name):
     """Return True when the artifact of the task holds a template."""
     return is_template(Path(task_dir) / file_name)
 
+
+def body_of(text):
+    """Return the text of an artifact without its front matter."""
+    if not text.startswith("---"):
+        return text
+    lines = text.splitlines()
+    end = None
+    for index in range(1, len(lines)):
+        if lines[index].strip() == "---":
+            end = index
+            break
+    if end is None:
+        return text
+    return "\n".join(lines[end + 1:])
+
+
+def artifact_is_untouched(task_dir, file_name):
+    """Return True when the artifact of the task still holds the template of the plugin.
+
+    The function reads the body of the artifact and the body of the template of
+    the plugin. The bodies hold the marker of the template. The phase wrote
+    nothing when the bodies match. The phase wrote its body and kept the
+    marker when the bodies differ.
+    """
+    path = Path(task_dir) / file_name
+    if not path.is_file():
+        return True
+    template = TEMPLATES_DIR / file_name
+    if not template.is_file():
+        return False
+    return body_of(path.read_text(encoding="utf-8", errors="replace")) == body_of(
+        template.read_text(encoding="utf-8", errors="replace")
+    )
+
 PHASES = [
     "enrich",
     "research",
