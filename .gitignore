@@ -5,3 +5,4 @@ __pycache__/
 .claude/aisdlc/
 .claude/aisdlc-dev-mode
 docs/tasks/
+.mailmap
