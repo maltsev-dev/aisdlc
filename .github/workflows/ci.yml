@@ -4,9 +4,6 @@ on:
   push:
     branches: [main, master]
   pull_request:
-  schedule:
-    - cron: "17 3 * * *"
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -36,19 +33,6 @@ jobs:
         run: |
           python aisdlc/scripts/validate-traceability.py --write
           git diff --exit-code -- aisdlc/docs/tasks
-
-  mutation:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Run the mutation testing of the plugin
-        run: bash tests/mutation/run-mutation.sh
 
   shell:
     runs-on: ubuntu-latest

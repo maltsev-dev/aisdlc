@@ -399,7 +399,7 @@ The table holds the state of every finding. The tasks of the fixes live under `a
 | `MUT-11` | `TASK-006` | The suite `tests/test-validators.py` builds a real task and runs the four validators against it. The suite runs in the pipeline. The pipeline checked no task before. |
 | `MUT-12` | `TASK-010` | The cases of the approval name the guard that refused. The case `TC-32` names `approval_reason`. The case `TC-77` names `check_written_state`. |
 | `MUT-13` and `MUT-14` | `TASK-007` | The cases `TC-62` to `TC-65` cover the order of the phases and the red gate. The gate names the phase to return to through the function `return_phase` of the contract. |
-| The harness of the run | `TASK-015` | The harness lives under `tests/mutation/`. The pipeline runs it on the schedule. The run fails when the score of the mutation sits under the limit. |
+| The harness of the run | `TASK-015` | The harness lives under `tests/mutation/`. The pipeline does not run it. The developer runs the harness when the coverage of the checks needs a new look. The run fails when the score of the mutation sits under the limit. |
 
 The score of the mutation before the fixes was 68.7 percent. The score after the fixes is 85.6 percent. The run holds 1524 mutants over the thirteen files of the core. The harness fails when the score sits under 80 percent.
 

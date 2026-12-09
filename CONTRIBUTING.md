@@ -39,13 +39,13 @@ The script prints one line per check. It runs the validators and the test suites
 
 The script `tests/pre-commit.sh` runs the same checks. It also checks the whitespace of the diff. Run it before every commit.
 
-The harness of the mutation testing lives under `tests/mutation/`. It runs in the pipeline on the schedule:
+The harness of the mutation testing lives under `tests/mutation/`. The pipeline does not run it. The developer runs it when the coverage of the checks needs a new look:
 
 ```bash
 bash tests/mutation/run-mutation.sh
 ```
 
-The harness changes one place of the source at a time and runs the checks against the change. A change that no check sees names a weak place of the coverage. The run fails when the score of the mutation sits under the limit.
+The harness changes one place of the source at a time and runs the checks against the change. A change that no check sees names a weak place of the coverage. The run holds 1524 mutants over the core of the plugin and takes hours. The run fails when the score of the mutation sits under the limit.
 
 ## The way of work
 

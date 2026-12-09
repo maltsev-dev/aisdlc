@@ -14,6 +14,10 @@ The script measures the lines that every check executes. Then it runs the
 mutants of the core of the plugin. The script fails when the score of the
 mutation sits under the limit.
 
+The pipeline does not run the harness. The run holds 1524 mutants and runs the
+checks of the repository 1524 times. The run takes hours. The developer runs
+the harness when the coverage of the checks needs a new look.
+
 The variable `JOBS` sets the number of workers. The first argument sets the
 folder of the work. The default is a new temporary folder.
 
