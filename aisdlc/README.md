@@ -20,18 +20,11 @@ claude plugin install aisdlc --marketplace maltsev-dev/aisdlc
 
 The scope `user` gives the plugin in every project of the machine. The scope `project` gives it to everyone who works in the repository.
 
-## The parts
+To work on the plugin itself, load the folder as a plugin:
 
-| Part | Path | What it holds |
-|---|---|---|
-| The skills | `skills/` | The procedure of every phase. The commands hold the prefix `aisdlc:` |
-| The agents | `agents/` | The specialised executors. The names hold the prefix `aisdlc:` |
-| The hooks | `hooks/hooks.json` | The gate, the quick checks, the report of the session |
-| The scripts | `scripts/` | The state machine, the validators, the router, the tasks, the sessions, the status line |
-| The profiles | `profiles/` | The task types of the router |
-| The templates | `templates/` | The empty form of every artifact |
-| The state schema | `schemas/state.schema.json` | The contract of the state file |
-| The policy | `docs/architecture/` | The rules of the agents and the knowledge base of the framework |
+```bash
+claude --plugin-dir aisdlc
+```
 
 ## The requirements
 
@@ -159,4 +152,6 @@ The file `.claude/aisdlc-dev-mode` opens the development mode. It unlocks the pa
 
 ## The documentation
 
-The README of the repository holds the full description of the framework: `https://github.com/maltsev-dev/aisdlc`.
+The repository holds the full description of the framework: `https://github.com/maltsev-dev/aisdlc`.
+
+The map of the documentation lives in `docs/ARCHITECTURE.md`. The full matrix of the gates lives in `aisdlc/docs/gates.md`. The mechanics of every phase live in `aisdlc/docs/phase-contract.md`.

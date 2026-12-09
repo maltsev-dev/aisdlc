@@ -1,0 +1,68 @@
+name: Proposal
+description: Propose a new feature, a change of a rule, or a change of the documentation.
+title: "[proposal]: <short description>"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the proposal. A proposal names the problem before it names the solution.
+  - type: checkboxes
+    id: start
+    attributes:
+      label: The start
+      options:
+        - label: I read the contribution guide.
+          required: true
+        - label: I searched the existing issues for the same proposal.
+          required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: The area
+      description: The part of the framework that the change touches.
+      options:
+        - The hooks
+        - The scripts
+        - The skills
+        - The agents
+        - The router
+        - The state and the artifacts
+        - The templates
+        - The schemas
+        - The documentation
+        - The pipeline of the CI
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: The situation that fails today. The steps that lead to it.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: The change
+      description: What the framework does after the change.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: The alternatives
+      description: The other ways to solve the problem. The reason that you did not choose them.
+    validations:
+      required: false
+  - type: checkboxes
+    id: help
+    attributes:
+      label: The help
+      options:
+        - label: I can implement the change and open a pull request.
+          required: false
+        - label: I can write the tests for the change.
+          required: false
+        - label: I can write the documentation for the change.
+          required: false

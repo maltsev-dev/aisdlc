@@ -2,7 +2,7 @@
 
 A gate decides whether a task may move to the next phase. No agent decides on its own that the work is good enough. The script, the reviewer, or the user decides.
 
-This file holds the full matrix. It describes the plugin version 0.8.1 and the open findings gate that the version holds.
+This file holds the full matrix. It describes the gates of the current plugin and the open findings gate.
 
 ## The three gate owners
 

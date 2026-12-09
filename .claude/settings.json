@@ -5,7 +5,6 @@
       "Bash(git diff:*)",
       "Bash(git log:*)",
       "Bash(git show:*)",
-      "Bash(git worktree list:*)",
       "Bash(python aisdlc/scripts/*)",
       "Bash(bash aisdlc/hooks/*)"
     ],

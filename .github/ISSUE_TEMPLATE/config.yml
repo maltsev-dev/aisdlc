@@ -1,0 +1,24 @@
+name: Issues of the framework
+description: Report a defect or propose a change in the AISDLC framework.
+blank_issues_enabled: false
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Use the form that matches your change.
+
+        Read the [contribution guide](https://github.com/maltsev-dev/aisdlc/blob/main/CONTRIBUTING.md) before you write the report.
+        Remove every credential and every personal data from the output.
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/maltsev-dev/aisdlc/security/advisories/new
+    about: Report a security defect in a private channel. Do not open a public issue for a security defect.
+  - name: Contribution guide
+    url: https://github.com/maltsev-dev/aisdlc/blob/main/CONTRIBUTING.md
+    about: Learn how to run the checks, to name a branch, and to open a pull request.
+  - name: Code of conduct
+    url: https://github.com/maltsev-dev/aisdlc/blob/main/CODE_OF_CONDUCT.md
+    about: Read the rules of the behavior in the project.
+  - name: Security policy
+    url: https://github.com/maltsev-dev/aisdlc/blob/main/SECURITY.md
+    about: Read the supported versions and the rules of the response to a report.

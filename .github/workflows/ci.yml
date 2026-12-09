@@ -18,55 +18,21 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Validate the plugin
-        run: python tests/validate-plugin.py
-
-      - name: Validate the task state
-        run: python aisdlc/scripts/validate-state.py
-
-      - name: Validate the artifacts
-        run: python aisdlc/scripts/validate-artifacts.py
-
-      - name: Validate the traceability
-        run: python aisdlc/scripts/validate-traceability.py
-
-      - name: Validate the phase graph
-        run: python aisdlc/scripts/validate-phase-graph.py
-
-      - name: Check the rules of the roles
-        run: python tests/split-principles.py
-
-      - name: Test the router
-        run: python tests/test-router.py
-
-      - name: Test the phase gate
-        run: python tests/test-phase-gate.py
-
-      - name: Test the task CLI
-        run: python tests/test-task-cli.py
-
-      - name: Test the traceability
-        run: python tests/test-traceability.py
-
-      - name: Test the approval
-        run: python tests/test-approval.py
-
-      - name: Test the bypass of the approval
-        run: python tests/test-approval-bypass.py
-
-      - name: Test the runner of the cases
-        run: python tests/test-runner.py
-
-      - name: Test the cleanup
-        run: python tests/test-cleanup.py
+      - name: Run the checks of the repository
+        run: bash tests/run-checks.sh
 
       - name: Report the phase state
         run: python aisdlc/scripts/phase-gate.py report
 
-      - name: Check the rules of the roles
+      - name: Check the drift of the rules of the roles
         run: |
           python tests/split-principles.py --write
           git diff --exit-code -- aisdlc/docs/architecture/principles
+
+      - name: Check the drift of the traceability
+        run: |
+          python aisdlc/scripts/validate-traceability.py --write
+          git diff --exit-code -- aisdlc/docs/tasks
 
   shell:
     runs-on: ubuntu-latest
