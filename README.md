@@ -122,6 +122,18 @@ The scripts run first. They are cheap and they never get tired. A check that cou
 
 The work happens in the root working directory on the branch of the task. The plugin creates no worktree. You merge the branch yourself.
 
+## The community
+
+The project holds the standards of GitHub in the root of the repository.
+
+| File | Content |
+|---|---|
+| [CONTRIBUTING.md](CONTRIBUTING.md) | The rules of a contribution. The checks, the branch, the commit, the pull request |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | The rules of the behavior in the project |
+| [SECURITY.md](SECURITY.md) | The report of a defect. The supported versions and the response |
+
+The report of a defect uses the private channel of GitHub. A public issue tells everyone about the defect before the fix exists.
+
 ## Where to go deeper
 
 | You want to know | Read |
@@ -132,6 +144,7 @@ The work happens in the root working directory on the branch of the task. The pl
 | The rules that the agents follow | `aisdlc/docs/architecture/` |
 | The defects and the gaps that stay open | `docs/audit/` |
 | The files of this repository and the rules of its agents | `AGENTS.md` |
+| How to contribute to the project | `CONTRIBUTING.md` |
 
 ## The known gaps
 

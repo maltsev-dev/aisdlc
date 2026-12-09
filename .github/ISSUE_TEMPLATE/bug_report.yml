@@ -1,0 +1,92 @@
+name: Defect
+description: Report a defect of the plugin, the hooks, the scripts, or the documentation.
+title: "[defect]: <short description>"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Remove every credential and every personal data from the output.
+  - type: checkboxes
+    id: start
+    attributes:
+      label: The start
+      options:
+        - label: I read the contribution guide.
+          required: true
+        - label: I searched the existing issues for the same defect.
+          required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: The area
+      description: The part of the framework that holds the defect.
+      options:
+        - The hooks
+        - The scripts
+        - The skills
+        - The agents
+        - The router
+        - The state and the artifacts
+        - The templates
+        - The schemas
+        - The documentation
+        - The pipeline of the CI
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: The version
+      description: The version of the plugin and the commit of the repository.
+      placeholder: 0.10.0, commit 59af55e
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: The steps to reproduce
+      description: The command, the input, and the state of the task.
+      placeholder: |
+        1. Run the command ...
+        2. Send the request ...
+        3. See the error ...
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The output that the user saw.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: The log
+      description: The full output of the command. Remove every credential and every personal data.
+    validations:
+      required: false
+  - type: textarea
+    id: environment
+    attributes:
+      label: The environment
+      description: The operating system, the version of Python, the version of Claude Code, and the shell.
+      placeholder: Windows 11, Python 3.12.3, Claude Code 2.1, Git Bash
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: The checks
+      options:
+        - label: The command `bash tests/run-checks.sh` prints a failure that names this defect.
+          required: false
+        - label: The defect does not depend on the state of a task of another project.
+          required: false
