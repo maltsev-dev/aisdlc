@@ -116,7 +116,7 @@ The agent starts the armed phase with the tool `Skill`. The name of the skill ho
 
 The hook `${CLAUDE_PLUGIN_ROOT}/hooks/skill-gate.py` checks the gate of the phase. The hook marks the phase as running when the gate passes. The hook blocks the call when the gate fails. The status `in_progress` means that the phase runs now.
 
-The skill `task` starts the phase `route` of a new task. The skill `route` starts the first phase of the routing. The skill `enrich` starts the phase `research`. The other phases wait for the user.
+The skill `task` starts the phase `route` of a new task. The skill `route` starts the first phase of the routing. The skill `enrich` starts the next phase of the routing. The phase `research` starts the next phase of the routing. The other phases wait for the user.
 
 ## The reply
 

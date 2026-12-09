@@ -64,7 +64,8 @@ def git_blockers(task_id, target):
     branch = state.get("branch") or worktree_store.branch_of(task_id)
     if not worktree_store.ref_exists(root, branch):
         blockers.append(
-            f"the branch '{branch}' does not exist. Run 'task.py new --branch {branch}'"
+            f"the branch '{branch}' does not exist. "
+            f"Run 'task.py branch {task_id} --branch {branch}'"
         )
         return blockers
 

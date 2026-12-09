@@ -34,6 +34,27 @@ The audit found one critical defect, thirteen major defects, twenty-nine defects
 | The documents | Mostly in sync. The drift sits in the tables of the router, in the matrix of the gates, in the paths of the role files, and in the counts. `DEF-13`, `DEF-33`, `DEF-34` |
 | The wording | The style holds: no semicolon in the prose, no long sentence in the machine output. The contract breaks where two files describe one rule. `W-01` to `W-18` |
 
+### The state of the findings after the fixes
+
+The work landed on the branch `main` in the commits below. Two sessions worked in the same working directory. The commits of the second session hold the harness of the mutation testing and the rule of the human gate.
+
+| Commit | What it holds |
+|---|---|
+| `f4e70d2` | The harness of the mutation testing. The rule of the human gate. The check of the state against the schema. |
+| `9c5a3e3` | The paths around the human gate and the flow of the task: `DEF-01`, `DEF-02`, `DEF-03`, `DEF-04`, `DEF-05`, `DEF-07`, `DEF-08`, `DEF-09`, `DEF-11`, `DEF-12`, `DEF-13`, `DEF-15`, `DEF-16`, `DEF-19`, `DEF-24`, `DEF-25`, `DEF-26`, `DEF-31`, `DEF-32`, `DEF-43` |
+| `6848a72` | The wording of the phases and the drift of the documents: `W-01` to `W-13`, `W-19`, `W-20`, `DEF-04`, `DEF-14`, `DEF-21`, `DEF-33` |
+| `c3abd17` | The scope of the guard and the rules of the project: `DEF-06`, `DEF-24`, `DEF-27`, `DEF-28`, `DEF-29`, `DEF-40` |
+| `08a6c00` | The check of the state against the schema and the last drift: `DEF-17`, `DEF-22`, `DEF-34`, `DEF-35`, `DEF-36`, `DEF-38`, `DEF-39`, `DEF-41`, `DEF-42`, `W-15`, `W-17`, `W-18` |
+
+The findings that stay open:
+
+| Id | Why it stays open |
+|---|---|
+| `DEF-10` | The job of the pipeline runs the four validators over the tasks of the repository. The repository holds no task, so the job reads nothing. The suite `test-validators` reads a task of a temporary project and covers the validators. The job of the pipeline must build that task. |
+| `DEF-20` | The agents `aisdlc:architect` and `aisdlc:planner` stay in the plugin. No skill launches them. The documents name the skill as the writer of the artifacts. The owner decides to launch them or to remove them. |
+| `DEF-23` | The function `sync_artifacts` writes the status `approved` into the front matter of every terminal status. The status `skipped` reaches the function only for a phase that the routing leaves out. The router deletes the artifact of that phase, so the function writes nothing. |
+| `DEF-16` | The list of the words of the proposal stays strict. The rule of the framework bans the words in every section of the research artifact. The researcher writes in the present tense. |
+
 ## 2. The critical defect
 
 ### DEF-01 The status `completed` closes any phase without the user
