@@ -198,6 +198,32 @@ def check_researcher_agent():
     return errors
 
 
+def check_research_skill():
+    """Return the errors of the skill 'research'."""
+    errors = []
+    path = PLUGIN_ROOT / "skills" / "research" / "SKILL.md"
+    if not path.is_file():
+        return [f"the skill 'research' is missing at {path}"]
+
+    text = path.read_text(encoding="utf-8")
+    if "`Skill`" not in text:
+        errors.append(
+            "the skill 'research' does not name the tool 'Skill'. "
+            "The rule: the phase 'research' starts the next phase of the routing with the tool 'Skill'"
+        )
+    if "routing" not in text:
+        errors.append(
+            "the skill 'research' does not name the routing. "
+            "The rule: the phase 'research' starts the next phase of the routing, not a fixed phase"
+        )
+    if "reply.py" not in text:
+        errors.append(
+            "the skill 'research' does not name the script 'reply.py'. "
+            "The rule: the line 'Next' of the script names the next phase of the routing"
+        )
+    return errors
+
+
 def check_templates():
     """Return the errors of the templates of the artifacts.
 
@@ -282,6 +308,7 @@ def main():
         + check_components()
         + check_principles()
         + check_researcher_agent()
+        + check_research_skill()
         + check_templates()
         + check_state_schema()
     )
