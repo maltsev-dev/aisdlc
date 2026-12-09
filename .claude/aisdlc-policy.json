@@ -3,9 +3,10 @@
     ".claude/settings.json",
     ".claude/aisdlc-policy.json",
     ".github/workflows/",
-    "docs/tasks/*/04-qa-plan.md",
-    "docs/tasks/*/state.json",
-    "docs/tasks/*/traceability.md"
+    "aisdlc/docs/architecture/engineering-principles.md",
+    "aisdlc/docs/tasks/*/04-qa-plan.md",
+    "aisdlc/docs/tasks/*/state.json",
+    "aisdlc/docs/tasks/*/traceability.md"
   ],
   "cleanup": {
     "junk_patterns": [],

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the request of the approval and the gate of a phase.
 
-The script holds the cases TC-24 to TC-40 of the task TASK-003.
+The script holds the cases TC-24 to TC-41 of the task TASK-003.
 It builds the fixture task in a temporary directory.
 It runs the scripts of the plugin and the hook on the copy.
 It reads the exit code and the output of the scripts.
@@ -36,7 +36,7 @@ import runner  # noqa: E402
 
 TASK = fixture.TASK_ID
 
-CASES = 22
+CASES = 23
 
 APPROVAL_COMMAND = "python aisdlc/scripts/advance-state.py {task} design approved --approved-by demo-user"
 PLAIN_COMMAND = "python aisdlc/scripts/advance-state.py {task} design completed --actor agent"
@@ -413,18 +413,49 @@ def check_accept_request():
 def check_checks():
     """Check TC-36. The new suite runs in the pre-commit script and in the pipeline."""
     errors = []
-    pre_commit = (REPO_ROOT / "tests" / "pre-commit.sh").read_text(encoding="utf-8")
-    if "test-approval" not in pre_commit:
+    runner_script = (REPO_ROOT / "tests" / "run-checks.sh").read_text(encoding="utf-8")
+    if "test-approval" not in runner_script:
         errors.append(
-            "TC-36: the script of the pre-commit does not run the new suite. "
+            "TC-36: the script of the checks does not run the new suite. "
             "The test expects the name of the suite"
+        )
+    pre_commit = (REPO_ROOT / "tests" / "pre-commit.sh").read_text(encoding="utf-8")
+    if "run-checks.sh" not in pre_commit:
+        errors.append(
+            "TC-36: the script of the pre-commit does not call the script of the checks. "
+            "The test expects the name of the script"
         )
     pipeline = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    if "test-approval" not in pipeline:
+    if "run-checks.sh" not in pipeline:
         errors.append(
-            "TC-36: the pipeline of the CI does not run the new suite. "
-            "The test expects the name of the suite"
+            "TC-36: the pipeline of the CI does not call the script of the checks. "
+            "The test expects the name of the script"
         )
+    return errors
+
+
+def check_list_complete():
+    """Check TC-41. The script of the checks runs every suite of the folder."""
+    errors = []
+    text = (REPO_ROOT / "tests" / "run-checks.sh").read_text(encoding="utf-8")
+    listed = set()
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("for check in"):
+            tail = stripped[len("for check in"):].split(";")[0].strip()
+            listed = {name for name in tail.split() if name}
+            break
+    if not listed:
+        errors.append(
+            "TC-41: the script of the checks holds no list of the suites. "
+            "The test expects the line 'for check in'"
+        )
+    for path in sorted((REPO_ROOT / "tests").glob("test-*.py")):
+        if path.stem not in listed:
+            errors.append(
+                f"TC-41: the script of the checks does not run the suite '{path.stem}'. "
+                "The test expects the name of the suite"
+            )
     return errors
 
 
@@ -702,6 +733,7 @@ def main():
             check_refuse_mode,
             check_accept_request,
             check_checks,
+            check_list_complete,
             check_indirect_command,
             check_used_request,
             check_missing_artifact,
