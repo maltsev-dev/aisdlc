@@ -639,7 +639,7 @@ Then reply with three lines and nothing else:
 
     <the result in one or two sentences>
     Phase: research — <the status from state.json>
-    Next: /aisdlc:design <TASK-ID>
+    Next: <the command of the next phase of the routing>
 
 ## Completion criteria
 
@@ -833,7 +833,7 @@ def check_footer_after_research():
         return [f"TC-06: the script advance-state failed ({err.strip()})"]
 
     lines = footer()
-    expected = ["Phase: research — completed", "Next: /aisdlc:qa-plan TASK-001"]
+    expected = ["Phase: qa-plan — queued", "Next: /aisdlc:qa-plan TASK-001"]
     if lines != expected:
         errors.append(f"TC-06: the footer holds {lines}. The test expects {expected}")
     return errors
