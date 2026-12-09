@@ -10,6 +10,7 @@ Usage:
 """
 
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,6 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aisdlc  # noqa: E402
 import store  # noqa: E402
 
+TASK_ID_PATTERN = re.compile(r"^TASK-\d+$")
+
 
 def main():
     if len(sys.argv) < 2:
@@ -25,6 +28,14 @@ def main():
         return 2
 
     task_id = sys.argv[1]
+    if not TASK_ID_PATTERN.match(str(task_id)):
+        print(
+            f"migrate-state: the task id '{task_id}' is invalid. "
+            f"The rule: the id of a task holds the form 'TASK-001'",
+            file=sys.stderr,
+        )
+        return 2
+
     task_dir = aisdlc.TASKS_DIR / task_id
     if not task_dir.is_dir():
         print(f"migrate-state: the task '{task_id}' does not exist", file=sys.stderr)

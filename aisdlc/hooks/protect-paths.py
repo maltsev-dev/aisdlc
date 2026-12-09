@@ -46,6 +46,7 @@ DEFAULT_PROJECT_PATHS = [
 PLUGIN_PROTECTED = [
     ".claude-plugin/plugin.json",
     "agents/",
+    "docs/",
     "hooks/",
     "profiles/",
     "schemas/",
@@ -132,13 +133,24 @@ def resolve_path(path, project_root):
 
 
 def relative_to_project(path, project_root):
-    """Return the path relative to the root of the project. The separator is a slash."""
+    """Return the path relative to the root of the project. The separator is a slash.
+
+    The function resolves the path and the root before the comparison. The
+    Windows system holds two spellings of one path, the short name and the
+    long name. The relative path of two spellings holds no path at all, so
+    the rule of the project would never fire.
+    """
     if not path:
         return ""
     try:
-        relative = os.path.relpath(path, project_root)
-    except ValueError:
-        return path.replace("\\", "/")
+        target = str(Path(path).resolve())
+        root = str(Path(project_root).resolve())
+        relative = os.path.relpath(target, root)
+    except (ValueError, OSError):
+        try:
+            relative = os.path.relpath(path, project_root)
+        except ValueError:
+            return path.replace("\\", "/")
     return relative.replace("\\", "/")
 
 
@@ -250,7 +262,7 @@ def task_and_artifact(path, project_root):
     parts = normalized.split("/")
     if "tasks" not in parts:
         return "", ""
-    index = parts.index("tasks")
+    index = len(parts) - 1 - parts[::-1].index("tasks")
     if index + 2 >= len(parts):
         return "", ""
     task_id = parts[index + 1]
@@ -327,8 +339,17 @@ def write_targets(command):
     return targets
 
 
-def writes_protected(command, patterns, project_root):
-    """Return True when the shell command writes a protected path."""
+def writes_protected(command, patterns, project_root, plugin_root=None):
+    """Return True when the shell command writes a protected path.
+
+    The patterns of the project match the path relative to the root of the
+    project. The components of the plugin match the path relative to the root
+    of the plugin. The rule of the plugin never reaches a folder of the user
+    that holds the name of a component.
+
+    A command that hides the path inside a variable holds no target. The
+    function then reads the command as text.
+    """
     if not command:
         return False
     targets = write_targets(command)
@@ -337,13 +358,17 @@ def writes_protected(command, patterns, project_root):
             resolved = resolve_path(target, project_root)
             if phase_may_write(resolved, project_root):
                 continue
-            if any(pattern.search(resolved.replace("\\", "/")) for pattern in patterns):
+            relative = relative_to_project(resolved, project_root)
+            if any(pattern.search(relative) for pattern in patterns):
+                return True
+            if plugin_root and is_plugin_protected(resolved, plugin_root):
                 return True
         return False
     if not WRITE_PATTERN.search(command):
         return False
     normalized = command.replace("\\", "/")
-    return any(pattern.search(normalized) for pattern in patterns)
+    loose = to_patterns(load_policy(project_root)["paths"], anchored=False)
+    return any(pattern.search(normalized) for pattern in loose)
 
 
 TASK_PATTERN = re.compile(r"\bTASK-[A-Za-z0-9._-]+")
@@ -496,14 +521,34 @@ def record_approval(task_id, phase, mode, tool_use_id="", command=""):
     return request
 
 
+def call_failed(data):
+    """Return True when the result of the call names a failure.
+
+    The function reads the result of the tool call. The harness holds the code
+    of the exit of the command. A call that failed confirms no request.
+    """
+    response = data.get("tool_response")
+    if not isinstance(response, dict):
+        return False
+    if response.get("interrupted"):
+        return True
+    for key in ["exit_code", "returncode", "code"]:
+        value = response.get(key)
+        if isinstance(value, int) and value != 0:
+            return True
+    return False
+
+
 def confirm_approval(command, data):
     """Confirm the request of the approval when the call that was asked about ran.
 
     The function returns the request. It returns None when no request waits
-    for this call.
+    for this call. A call that failed confirms no request.
     """
     task_id, phase = approval_command(command)
     if not task_id or not phase:
+        return None
+    if call_failed(data):
         return None
     task_dir = aisdlc.TASKS_DIR / task_id
     if not task_dir.is_dir():
@@ -612,11 +657,10 @@ def main():
 
     if tool in ["Bash", "PowerShell"]:
         command = tool_input.get("command", "")
-        patterns = to_patterns(load_policy(project_root)["paths"], anchored=False)
-        components = to_patterns(PLUGIN_PROTECTED, anchored=False)
+        patterns = to_root_patterns(load_policy(project_root)["paths"])
         plugin_blocked = not development_mode(project_root)
-        if writes_protected(command, patterns, project_root) or (
-            plugin_blocked and writes_protected(command, components, project_root)
+        if writes_protected(
+            command, patterns, project_root, plugin_root if plugin_blocked else None
         ):
             print(
                 "phase-gate: the command writes a protected path. The user must change it.",
@@ -649,8 +693,12 @@ def main():
         return 2
 
     patterns = to_root_patterns(load_policy(project_root)["paths"])
-    plugin_blocked = is_plugin_protected(resolved, plugin_root) and not development_mode(project_root)
     owner_writes = phase_may_write(resolved, project_root)
+    plugin_blocked = (
+        is_plugin_protected(resolved, plugin_root)
+        and not development_mode(project_root)
+        and not owner_writes
+    )
     relative = relative_to_project(resolved, project_root)
     if not owner_writes and (is_project_protected(relative, patterns) or plugin_blocked):
         print(f"phase-gate: the path '{resolved}' is protected. The user must change it.", file=sys.stderr)

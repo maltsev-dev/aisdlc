@@ -26,7 +26,7 @@ HOOKS = PLUGIN_ROOT / "hooks"
 
 import runner  # noqa: E402
 
-CASES = 30
+CASES = 32
 
 TEMP = Path(tempfile.mkdtemp(prefix="aisdlc-test-"))
 SKIP_NAMES = {".git", ".worktrees", "__pycache__"}
@@ -1133,6 +1133,84 @@ def check_the_sync_refuses_the_wrong_branch():
     return errors
 
 
+def run_the_hook_with(payload):
+    """Run the hook of the protected paths with the payload. Return the exit code."""
+    result = subprocess.run(
+        [sys.executable, str(HOOKS / "protect-paths.py")],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=dict(os.environ),
+    )
+    return result.returncode
+
+
+def check_the_guard_scopes_the_components():
+    """Check TC-31. The guard blocks the components of the plugin and not the folders of the user.
+
+    The rule of the plugin holds the names of the folders of the plugin. The
+    rule never reaches a folder of the user that holds the name of a
+    component.
+    """
+    errors = []
+    payload = {
+        "tool_name": "Bash",
+        "tool_input": {"command": "cat > src/scripts/deploy.sh"},
+        "permission_mode": "default",
+        "hook_event_name": "PreToolUse",
+        "tool_use_id": "call-31",
+    }
+    code = run_the_hook_with(payload)
+    if code != 0:
+        errors.append(
+            f"TC-31: the hook returned the exit code {code} for a write to a folder of the user. "
+            "The test expects the code 0"
+        )
+
+    payload["tool_input"]["command"] = "cat > .claude/settings.json"
+    code = run_the_hook_with(payload)
+    if code != 2:
+        errors.append(
+            f"TC-31: the hook returned the exit code {code} for a write to a protected path. "
+            "The test expects the code 2"
+        )
+    return errors
+
+
+def check_the_guard_confirms_no_failed_call():
+    """Check TC-32. The hook confirms no request when the call failed."""
+    errors = []
+    command = (
+        f"python aisdlc/scripts/advance-state.py {FIRST_TASK} design approved --approved-by demo-user"
+    )
+    ask_the_user(command)
+
+    _, state = state_of_the_task()
+    before = ((state.get("phases") or {}).get("design") or {}).get("approval_request") or {}
+    before_confirmed = before.get("confirmed_at") or ""
+
+    payload = {
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+        "permission_mode": "default",
+        "hook_event_name": "PostToolUse",
+        "tool_use_id": "call-1",
+        "tool_response": {"exit_code": 1},
+    }
+    run_the_hook_with(payload)
+
+    _, state = state_of_the_task()
+    request = ((state.get("phases") or {}).get("design") or {}).get("approval_request") or {}
+    if (request.get("confirmed_at") or "") != before_confirmed:
+        errors.append(
+            "TC-32: the hook confirmed the request of a call that failed. "
+            "The test expects the confirmation of the request to stay as it was"
+        )
+    return errors
+
+
 def main():
     fixture.build(TEMP, FIRST_TASK)
 
@@ -1169,6 +1247,8 @@ def main():
             check_the_verify_arms_the_implement,
             check_the_task_id_is_validated,
             check_the_sync_refuses_the_wrong_branch,
+            check_the_guard_scopes_the_components,
+            check_the_guard_confirms_no_failed_call,
         ],
         CASES,
     )

@@ -11,12 +11,15 @@ Usage:
     python ${CLAUDE_PLUGIN_ROOT}/scripts/reply.py <TASK-ID>
 """
 
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aisdlc  # noqa: E402
 import task as task_flow  # noqa: E402
+
+TASK_ID_PATTERN = re.compile(r"^TASK-\d+$")
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -38,6 +41,14 @@ def main():
         return 2
 
     task_id = sys.argv[1]
+    if not TASK_ID_PATTERN.match(str(task_id)):
+        print(
+            f"reply: the task id '{task_id}' is invalid. "
+            f"The rule: the id of a task holds the form 'TASK-001'",
+            file=sys.stderr,
+        )
+        return 2
+
     task_dir = aisdlc.TASKS_DIR / task_id
     state = aisdlc.load_state(task_dir)
     if state is None:

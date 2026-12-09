@@ -21,17 +21,17 @@ import aisdlc  # noqa: E402
 
 
 def check_python(path):
-    """Return the message of the check. Return an empty string when the file is good."""
-    result = subprocess.run(
-        [sys.executable, "-m", "py_compile", str(path)],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    if result.returncode == 0:
-        return ""
-    return f"post-edit: the file '{path}' does not compile"
+    """Return the message of the check. Return an empty string when the file is good.
+
+    The function compiles the source in memory. It writes no file of the
+    repository.
+    """
+    try:
+        source = Path(path).read_text(encoding="utf-8")
+        compile(source, str(path), "exec")
+    except (OSError, UnicodeDecodeError, SyntaxError, ValueError):
+        return f"post-edit: the file '{path}' does not compile"
+    return ""
 
 
 def check_json(path):
