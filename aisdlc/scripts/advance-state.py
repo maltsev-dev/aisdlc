@@ -65,6 +65,26 @@ def sync_artifacts(task_dir, phase, status, approved_by):
         update_front_matter(task_dir / file_name, front_status, approved_by)
 
 
+def stale_markers(task_dir, phase):
+    """Return the names of the artifacts of the phase that kept the marker of the template.
+
+    The phase wrote its artifact when the body of the file differs from the
+    body of the template of the plugin. The marker of a file that holds no
+    result stays. The gate of the next phase blocks that file.
+    """
+    names = []
+    for file_name in aisdlc.ARTIFACTS.get(phase, []):
+        path = task_dir / file_name
+        if not path.is_file():
+            continue
+        if aisdlc.artifact_is_untouched(task_dir, file_name):
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if aisdlc.TEMPLATE_MARKER in text:
+            names.append(file_name)
+    return names
+
+
 def commit_is_valid(task_id, commit):
     """Return True when the branch of the task holds the commit.
 
@@ -166,6 +186,18 @@ def main():
                     print(
                         f"advance-state: the task '{args.task_id}' holds the junk {names}. "
                         f"Run 'task.py cleanup {args.task_id}' before the close.",
+                        file=sys.stderr,
+                    )
+                    return 1
+
+            if args.status in aisdlc.TERMINAL_STATUSES:
+                stale = stale_markers(task_dir, args.phase)
+                if stale:
+                    print(
+                        f"advance-state: the artifact '{stale[0]}' of the phase '{args.phase}' "
+                        f"holds the marker of the template. "
+                        f"The rule: the phase wrote its artifact. The file holds no marker. "
+                        f"The marker is '{aisdlc.TEMPLATE_MARKER}'",
                         file=sys.stderr,
                     )
                     return 1

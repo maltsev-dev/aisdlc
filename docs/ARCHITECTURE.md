@@ -81,7 +81,7 @@ The color of a link names the owner of the check. Orange is the user. Blue is a 
 | 6 | Implement | skill `/aisdlc:implement`, agent `aisdlc:implementer` | `06-implement.md` |
 | 7 | Verify | skill `/aisdlc:verify`, agents `aisdlc:arch-judge` and `aisdlc:code-reviewer` | `07-review.md` |
 
-The artifacts live in `aisdlc/docs/tasks/<TASK-ID>/` of the target project. Every artifact exists as a template from the start. The template holds the marker `<!-- aisdlc:template -->`. The gate blocks the phase that follows when the artifact of the predecessor holds a template.
+The artifacts live in `aisdlc/docs/tasks/<TASK-ID>/` of the target project. Every artifact exists as a template from the start. The template holds the marker `<!-- aisdlc:template -->`. The agent writes the whole artifact. The validator of the artifacts fails the file of a phase that wrote its artifact while the marker stays inside. The gate blocks the phase that follows when the artifact of the predecessor holds a template.
 
 The phases 8 and 9 (deploy, end-to-end QA) belong to the pipeline of the target project. They do not run in the main window.
 
@@ -293,7 +293,7 @@ The development mode unlocks the paths of the plugin for the user. The file `.cl
 
 The rules of the roles are generated. The script `tests/split-principles.py --write` rewrites the files of `aisdlc/docs/architecture/principles/`. The CI regenerates them and fails when the diff shows a change. Change the canonical file or the mapping `aisdlc/docs/architecture/principles-roles.json`, then run the script.
 
-The traceability matrix is generated too. The script `aisdlc/scripts/validate-traceability.py --write` rewrites the file `traceability.md` of every task. Change `04-qa-plan.md` instead, then run the script.
+The traceability matrix is generated too. The script `aisdlc/scripts/validate-traceability.py --write` rewrites the file `traceability.md` of every task. The phase `plan` runs the script. Change `04-qa-plan.md` or `06-plan.md` instead, then run the script.
 
 ### The checks of the repository
 

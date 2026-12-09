@@ -74,7 +74,7 @@ The command `phase-gate.py` runs all four validators before every phase.
 | Validator | What fails the check | What the validator skips |
 |---|---|---|
 | `validate-state.py` | The schema, the statuses, the order of the routing, the approver, the journal, the approvals without a confirmation | Nothing |
-| `validate-artifacts.py` | The front-matter against the state, the required sections, the proposals in the facts, the dead `path:line` links, the missing count of the open findings | A missing artifact of the phase |
+| `validate-artifacts.py` | The front-matter against the state, the required sections, the proposals in the facts, the dead `path:line` links, the marker of the template, the missing count of the open findings | A missing artifact of the phase |
 | `validate-traceability.py` | The chain `REQ → AC → step`, the chain `AC → TC`, a scenario that covers no criterion | A missing `06-plan.md` or `00-enrich.md` |
 | `validate-phase-graph.py` | A step without a check or a criterion, a repeated step id, an unknown dependency, a cycle | The phase `plan` did not start |
 

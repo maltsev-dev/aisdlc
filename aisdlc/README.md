@@ -100,7 +100,9 @@ The command `task.py new` writes the directory of the task, the state file, and 
 python "${CLAUDE_PLUGIN_ROOT}/scripts/task.py" new "<the request>"
 ```
 
-The directory of the task lives in `aisdlc/docs/tasks/<TASK-ID>/`. The template of an artifact holds the marker `<!-- aisdlc:template -->`. The gate blocks the phase that follows when the artifact of the predecessor holds a template.
+The directory of the task lives in `aisdlc/docs/tasks/<TASK-ID>/`. The template of an artifact holds the marker `<!-- aisdlc:template -->`. The gate blocks the phase that follows when the artifact of the predecessor holds a template. The validator of the artifacts fails the file of a phase that wrote its artifact while the marker stays inside.
+
+The phase `plan` writes the matrix `traceability.md` of the task. The script `validate-traceability.py --write` regenerates the file. The matrix holds the chain `REQ` to `AC` to `TC` to the step.
 
 ## The status line
 

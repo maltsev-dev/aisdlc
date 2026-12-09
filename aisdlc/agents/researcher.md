@@ -44,6 +44,8 @@ Run the four stages in order. Every stage launches the subagents `Explore`. Give
 
 The parent gives the path of the file. Write that path. The path is `aisdlc/docs/tasks/<TASK-ID>/02-research.md`.
 
+The file holds no marker of the template. The marker `<!-- aisdlc:template -->` means that the phase wrote no result yet. The validator fails the file when the marker stays.
+
 Write these sections in this order: `## Executive summary`, `## Repository map`, `## Conventions`, `## End-to-end trace`, `## Facts`, `## Constraints`, `## Risks`.
 
 The section `## Executive summary` holds the purpose of the project, the stack, and the style of the architecture.

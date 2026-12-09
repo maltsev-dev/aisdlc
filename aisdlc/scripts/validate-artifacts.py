@@ -74,6 +74,17 @@ def check_task(task_dir):
                 )
                 continue
 
+            if (
+                status in aisdlc.WRITTEN_STATUSES
+                and aisdlc.TEMPLATE_MARKER in text
+                and not aisdlc.artifact_is_untouched(task_dir, file_name)
+            ):
+                errors.append(
+                    f"{task_dir.name}: the file '{file_name}' holds the marker of the template. "
+                    f"The rule: the phase '{phase_name}' wrote its artifact. "
+                    f"The file holds no marker. The marker is '{aisdlc.TEMPLATE_MARKER}'"
+                )
+
             if meta.get("phase") != phase_name:
                 errors.append(
                     f"{task_dir.name}: the file '{file_name}' declares the phase '{meta.get('phase')}'. "
