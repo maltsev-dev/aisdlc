@@ -117,9 +117,9 @@ The framework runs the phases of a task. The artifacts hold the decisions.
 
 ## Facts
 
-- The module `aisdlc.py` holds the phase order and the artifact contract.
+- The module `aisdlc.py` holds the phase order and the artifact contract (`aisdlc/scripts/aisdlc.py:4`).
 - The README of the plugin holds the layout of the plugin: `README.md:1`.
-- The scripts of the framework use the standard library only.
+- The scripts of the framework use the standard library only (`aisdlc/scripts/aisdlc.py:5`).
 
 ## Constraints
 
