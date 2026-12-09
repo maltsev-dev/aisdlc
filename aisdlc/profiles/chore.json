@@ -2,7 +2,7 @@
   "type": "chore",
   "label": "Chore",
   "keywords": [
-    "upgrade", "dependency", "bump", "config", "ci", "pipeline", "lint", "format", "release",
+    "upgrade", "dependency", "bump", "config", "pipeline", "lint", "format", "release",
     "зависимост", "обновить", "конфиг", "пайплайн", "формат", "релиз"
   ],
   "required_phases": [],

@@ -19,7 +19,6 @@ import store  # noqa: E402
 PROFILES_DIR = Path(__file__).resolve().parents[1] / "profiles"
 
 SIZE_PHASES = {
-    "trivial": ["implement", "verify"],
     "small": ["enrich", "plan", "implement", "verify"],
     "medium": ["enrich", "research", "plan", "implement", "verify"],
     "large": list(aisdlc.PHASES),
@@ -43,6 +42,8 @@ SIZE_KEYWORDS = {
     ],
 }
 
+TASK_ID_PATTERN = re.compile(r"^TASK-\d+$")
+
 
 def load_profiles():
     """Return the profiles of the task types."""
@@ -52,11 +53,33 @@ def load_profiles():
     return profiles
 
 
+def keyword_pattern(keyword):
+    """Return the regex of a keyword.
+
+    The regex matches the keyword at the boundary of a word. The word `prefix`
+    holds no keyword `fix`, and the word `explicit` holds no keyword `ci`. The
+    regex accepts the plural of an English keyword, so the keyword `test`
+    matches the word `tests`. The regex of a Russian keyword accepts up to
+    three letters of the ending, so the keyword `зависимост` matches the word
+    `зависимости`.
+    """
+    escaped = re.escape(keyword)
+    if re.search(r"[а-яё]", keyword):
+        return r"(?<!\w)" + escaped + r"[^\W\d_]{0,3}(?!\w)"
+    if keyword.endswith("y"):
+        return r"(?<!\w)" + re.escape(keyword[:-1]) + r"(?:y|ies)(?!\w)"
+    return r"(?<!\w)" + escaped + r"(?:s|es|ies)?(?!\w)"
+
+
 def hits(text, keywords):
-    """Return the number of the keyword hits."""
+    """Return the number of the keyword hits.
+
+    The function counts every keyword of the list that the text holds. The
+    keyword must stand at the boundary of a word.
+    """
     count = 0
     for keyword in keywords:
-        if keyword in text:
+        if re.search(keyword_pattern(keyword), text):
             count += 1
     return count
 
@@ -70,13 +93,18 @@ def classify_type(text, profiles):
 
 
 def classify_size(text, explicit=None):
-    """Return the size of the task."""
+    """Return the size of the task.
+
+    The size `trivial` has no phase list of its own. A task of that size runs
+    the phases of the size `small`. The task keeps a brief and a plan, so that
+    the phase `implement` holds a step.
+    """
     if explicit:
-        return explicit
+        return "small" if explicit == "trivial" else explicit
     lowered = text.lower()
     for size in ["trivial", "large", "small"]:
         if hits(lowered, SIZE_KEYWORDS[size]):
-            return size
+            return "small" if size == "trivial" else size
     return "medium"
 
 
@@ -91,9 +119,17 @@ def classify_specialization(text, profile):
 
 
 def compute_phases(profile, size):
-    """Return the phase list and the skipped phase list."""
-    required = set(profile["required_phases"]) if size in ["medium", "large"] else set()
-    skipped = set(profile["skipped_phases"]) if size != "large" else set()
+    """Return the phase list and the skipped phase list.
+
+    The list `required_phases` of the profile holds the phases that the type
+    of the task needs. The list `skipped_phases` holds the phases that the type
+    of the task never runs. The size holds the minimum of the work. The
+    routing holds the union of the list of the profile and the list of the
+    size. The rule holds for every size, so a large task of the type `bugfix`
+    never runs the phase `design`.
+    """
+    required = set(profile["required_phases"])
+    skipped = set(profile["skipped_phases"])
     phases = []
     for phase in aisdlc.PHASES:
         if phase in skipped:
@@ -129,51 +165,56 @@ def write_routing(task_dir, routing, request=""):
     """Store the routing decision in the state file and mark the skipped phases.
 
     The function stores the request text as the title of the task when the
-    title holds no request. The title is the request of the task.
+    title holds no request. The title is the request of the task. The function
+    takes the lock of the task, so that it never loses a write of another
+    session.
     """
     state_path = task_dir / "state.json"
-    state = json.loads(state_path.read_text(encoding="utf-8"))
-    state["routing"] = routing
-    if aisdlc.schema_version(state) < aisdlc.STATE_VERSION:
-        state["schema_version"] = aisdlc.STATE_VERSION
-    state["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    task_id = Path(task_dir).name
 
-    task_id = state.get("task_id", "")
-    title = (state.get("title") or "").strip()
-    if request and title == task_id:
-        state["title"] = request
+    with store.task_lock(task_id):
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["routing"] = routing
+        if aisdlc.schema_version(state) < aisdlc.STATE_VERSION:
+            state["schema_version"] = aisdlc.STATE_VERSION
+        state["updated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
-    phases = state.setdefault("phases", {})
-    for name in aisdlc.PHASES:
-        phase = phases.setdefault(name, {"artifact": None, "inputs": [], "depends_on": []})
-        if name in routing["phases"]:
-            if phase.get("status") == "skipped":
-                phase["status"] = "pending"
-        else:
-            if phase.get("status") in [None, "pending", "in_progress", "blocked"]:
-                phase["status"] = "skipped"
+        title = (state.get("title") or "").strip()
+        if request and title == state.get("task_id", ""):
+            state["title"] = request
 
-    route = phases.setdefault(
-        aisdlc.ROUTE,
-        {
-            "status": "in_progress",
-            "artifact": None,
-            "inputs": [],
-            "depends_on": [],
-            "approved_by": None,
-            "approved_at": None,
-            "content_hash": None,
-            "commit": None,
-            "notes": "",
-            "attempts": 0,
-        },
-    )
-    if route.get("status") not in ["in_progress", "review_required"]:
-        route["status"] = "in_progress"
+        phases = state.setdefault("phases", {})
+        for name in aisdlc.PHASES:
+            phase = phases.setdefault(name, {"artifact": None, "inputs": [], "depends_on": []})
+            if name in routing["phases"]:
+                if phase.get("status") == "skipped":
+                    phase["status"] = "pending"
+            else:
+                if phase.get("status") in [None, "pending", "in_progress", "blocked"]:
+                    phase["status"] = "skipped"
 
-    state["current_phase"] = aisdlc.ROUTE
+        route = phases.setdefault(
+            aisdlc.ROUTE,
+            {
+                "status": "in_progress",
+                "artifact": None,
+                "inputs": [],
+                "depends_on": [],
+                "approved_by": None,
+                "approved_at": None,
+                "content_hash": None,
+                "commit": None,
+                "notes": "",
+                "attempts": 0,
+            },
+        )
+        if route.get("status") not in ["in_progress", "review_required"]:
+            route["status"] = "in_progress"
 
-    store.write_state_atomic(state_path, state)
+        state["current_phase"] = aisdlc.ROUTE
+
+        store.write_state_atomic(state_path, state)
+
     remove_templates(task_dir, routing)
 
 
@@ -182,13 +223,21 @@ def main():
     parser.add_argument("--text", default="")
     parser.add_argument("--task", default=None)
     parser.add_argument("--type", default=None)
-    parser.add_argument("--size", default=None, choices=list(SIZE_PHASES))
+    parser.add_argument("--size", default=None, choices=list(SIZE_PHASES) + ["trivial"])
     parser.add_argument("--write", action="store_true")
     args = parser.parse_args()
 
     profiles = load_profiles()
     if args.type and args.type not in profiles:
         print(f"route-task: the type '{args.type}' is unknown", file=sys.stderr)
+        return 2
+
+    if args.task and not TASK_ID_PATTERN.match(str(args.task)):
+        print(
+            f"route-task: the task id '{args.task}' is invalid. "
+            f"The rule: the id of a task holds the form 'TASK-001'",
+            file=sys.stderr,
+        )
         return 2
 
     text = args.text

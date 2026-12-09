@@ -23,7 +23,7 @@ spec.loader.exec_module(router)
 
 PROFILES = router.load_profiles()
 
-CHECKS = 6
+CHECKS = 8
 
 CASES = [
     ("fix the crash in the login form", "bugfix", "medium", "research"),
@@ -64,7 +64,7 @@ def check_size():
     """Check the size of every text."""
     errors = []
     cases = [
-        ("typo in the header", "trivial"),
+        ("typo in the header", "small"),
         ("change one file of the parser", "small"),
         ("migrate the database to the new engine", "large"),
         ("add an endpoint to the report", "medium"),
@@ -156,6 +156,71 @@ def check_request_becomes_the_title():
     return errors
 
 
+def check_word_boundary():
+    """Check TC-07. The router matches a keyword at the boundary of a word.
+
+    The word `explicit` holds no keyword `ci`, and the word `prefix` holds no
+    keyword `fix`. The keyword `test` matches the word `tests`.
+    """
+    errors = []
+    cases = [
+        ("add an explicit decision to the parser", "feature"),
+        ("write tests for the config parser", "tests"),
+        ("update the dependency of the project", "chore"),
+        ("document the readme of the plugin", "docs"),
+    ]
+    for text, expected in cases:
+        actual, _ = router.classify_type(text, PROFILES)
+        if actual != expected:
+            errors.append(
+                f"TC-07: the text '{text}' has the type '{actual}'. The test expects '{expected}'"
+            )
+    return errors
+
+
+def check_routing():
+    """Check TC-08. The routing holds a phase for every size and every type.
+
+    The rules of the framework hold for every size. The list of the required
+    phases of the profile and the list of the skipped phases act at every
+    size. A large task of the type `bugfix` never runs the phase `design`. A
+    task of the type `spike` never runs an empty phase list. A task of the type
+    `refactor` runs the phase `qa-plan`.
+    """
+    errors = []
+    phases, _ = router.compute_phases(PROFILES["bugfix"], "large")
+    if "design" in phases:
+        errors.append(
+            f"TC-08: a large task of the type 'bugfix' runs the phase 'design'. "
+            f"The test expects the phases {phases}"
+        )
+    if "research" not in phases or "qa-plan" not in phases:
+        errors.append(
+            f"TC-08: a large task of the type 'bugfix' lost a required phase. "
+            f"The test expects the phases {phases}"
+        )
+    for size in ["small", "medium", "large"]:
+        for name, profile in PROFILES.items():
+            phases, _ = router.compute_phases(profile, size)
+            if not phases:
+                errors.append(
+                    f"TC-08: the type '{name}' holds no phase at the size '{size}'. "
+                    f"The test expects a phase list"
+                )
+            if "enrich" not in phases:
+                errors.append(
+                    f"TC-08: the type '{name}' holds no brief at the size '{size}'. "
+                    f"The test expects the phase 'enrich'"
+                )
+    phases, _ = router.compute_phases(PROFILES["refactor"], "medium")
+    if "qa-plan" not in phases:
+        errors.append(
+            f"TC-08: a task of the type 'refactor' runs no phase 'qa-plan'. "
+            f"The test expects the phases {phases}"
+        )
+    return errors
+
+
 def main():
     code = runner.run(
         "test-router",
@@ -166,6 +231,8 @@ def main():
             check_specialization,
             check_empty_request,
             check_request_becomes_the_title,
+            check_word_boundary,
+            check_routing,
         ],
         CHECKS,
     )

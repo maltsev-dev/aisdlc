@@ -10,6 +10,17 @@ if [ -z "${CLAUDE_PROJECT_DIR:-}" ]; then
   export CLAUDE_PROJECT_DIR
 fi
 
-PY="$(command -v python3 || command -v python)"
+PY=""
+for candidate in python3 python; do
+  if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c "import sys" >/dev/null 2>&1; then
+    PY="$candidate"
+    break
+  fi
+done
+
+if [ -z "$PY" ]; then
+  echo "statusline: the script needs python3 or python" >&2
+  exit 1
+fi
 
 exec "$PY" "$here/statusline.py"

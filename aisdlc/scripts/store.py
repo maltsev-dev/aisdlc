@@ -5,6 +5,7 @@ The module holds the lock of a task and the atomic write. The scripts that
 change the state of a task import it. It uses the standard library only.
 """
 
+import itertools
 import json
 import os
 import time
@@ -17,6 +18,7 @@ import transition
 LOCK_DIR = aisdlc.ROOT / ".claude" / "aisdlc" / "locks"
 LOCK_TIMEOUT = 10.0
 STALE_LOCK_SECONDS = 300.0
+TEMP_COUNTER = itertools.count()
 
 
 def _remove(path):
@@ -68,12 +70,20 @@ def task_lock(task_id, timeout=LOCK_TIMEOUT):
 
 
 def write_text_atomic(path, text):
-    """Write the file. The write replaces the old file in one step."""
+    """Write the file. The write replaces the old file in one step.
+
+    The name of the temporary file holds the process and a counter, so that
+    two sessions never write the same temporary file.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(path.name + ".tmp")
-    temp.write_text(text, encoding="utf-8")
-    os.replace(str(temp), str(path))
+    temp = path.with_name(f"{path.name}.{os.getpid()}.{next(TEMP_COUNTER)}.tmp")
+    try:
+        temp.write_text(text, encoding="utf-8")
+        os.replace(str(temp), str(path))
+    except OSError:
+        _remove(temp)
+        raise
 
 
 def write_state_atomic(state_path, state):

@@ -26,7 +26,7 @@ HOOKS = PLUGIN_ROOT / "hooks"
 
 import runner  # noqa: E402
 
-CASES = 25
+CASES = 30
 
 TEMP = Path(tempfile.mkdtemp(prefix="aisdlc-test-"))
 SKIP_NAMES = {".git", ".worktrees", "__pycache__"}
@@ -966,6 +966,173 @@ def check_router_removes_the_templates():
     return errors
 
 
+def run_advance(args):
+    """Run the script of the transition on the task of the session."""
+    return subprocess.run(
+        [sys.executable, str(SCRIPTS / "advance-state.py"), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=dict(os.environ),
+    )
+
+
+def state_of_the_task():
+    """Return the state of the fixture task and its path."""
+    path = aisdlc.TASKS_DIR / FIRST_TASK / "state.json"
+    return path, json.loads(path.read_text(encoding="utf-8"))
+
+
+def write_state(path, state):
+    """Write the state of the fixture task."""
+    path.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def check_the_script_refuses_a_skipped_phase():
+    """Check TC-26. The script refuses the status 'skipped' for a phase of the routing."""
+    errors = []
+    path, state = state_of_the_task()
+    before = json.dumps(state, sort_keys=True)
+
+    result = run_advance([FIRST_TASK, "design", "skipped", "--actor", "agent"])
+    if result.returncode == 0:
+        errors.append(
+            "TC-26: the script accepted the status 'skipped' for a phase of the routing. "
+            f"The output: {result.stdout.strip()}"
+        )
+    if "routing" not in result.stderr:
+        errors.append(
+            f"TC-26: the script reported '{result.stderr.strip()}'. "
+            "The test expects a report that names the routing"
+        )
+
+    write_state(path, json.loads(before))
+    return errors
+
+
+def check_the_reset_clears_the_attempts():
+    """Check TC-27. The status 'in_progress' clears the counter of the attempts."""
+    errors = []
+    path, state = state_of_the_task()
+    before = json.dumps(state, sort_keys=True)
+
+    state["current_phase"] = "design"
+    state["phases"]["design"]["status"] = "review_required"
+    state["phases"]["design"]["attempts"] = 3
+    state["phases"]["design"]["approved_by"] = None
+    write_state(path, state)
+
+    result = run_advance([FIRST_TASK, "design", "in_progress", "--actor", "user"])
+    if result.returncode != 0:
+        errors.append(
+            f"TC-27: the script returned the code {result.returncode}. The test expects the code 0. "
+            f"The output: {result.stderr.strip()}"
+        )
+
+    _, state = state_of_the_task()
+    attempts = (state.get("phases", {}).get("design") or {}).get("attempts")
+    if attempts != 0:
+        errors.append(f"TC-27: the phase 'design' holds {attempts} attempts. The test expects 0")
+
+    write_state(path, json.loads(before))
+    return errors
+
+
+def check_the_verify_arms_the_implement():
+    """Check TC-28. The phase 'verify' arms the phase 'implement' when it records the findings."""
+    errors = []
+    path, state = state_of_the_task()
+    before = json.dumps(state, sort_keys=True)
+
+    state["current_phase"] = "verify"
+    state["phases"]["verify"]["status"] = "in_progress"
+    state["phases"]["verify"]["approved_by"] = None
+    state["phases"]["implement"]["status"] = "completed"
+    state["phases"]["implement"]["approved_by"] = None
+    write_state(path, state)
+
+    result = run_advance([FIRST_TASK, "verify", "review_required", "--actor", "user"])
+    if result.returncode != 0:
+        errors.append(
+            f"TC-28: the script returned the code {result.returncode}. The test expects the code 0. "
+            f"The output: {result.stderr.strip()}"
+        )
+
+    _, state = state_of_the_task()
+    implement = (state.get("phases") or {}).get("implement") or {}
+    if implement.get("status") != "queued":
+        errors.append(
+            f"TC-28: the phase 'implement' holds the status '{implement.get('status')}'. "
+            "The test expects the status 'queued'"
+        )
+    if state.get("current_phase") != "implement":
+        errors.append(
+            f"TC-28: the current phase is '{state.get('current_phase')}'. The test expects 'implement'"
+        )
+
+    write_state(path, json.loads(before))
+    return errors
+
+
+def check_the_task_id_is_validated():
+    """Check TC-29. The scripts refuse an id of a task that holds no valid form."""
+    errors = []
+    path, state = state_of_the_task()
+    before = json.dumps(state, sort_keys=True)
+
+    result = run_advance(["..", "design", "approved", "--approved-by", "user"])
+    if result.returncode != 2:
+        errors.append(
+            f"TC-29: the script returned the code {result.returncode} for the id '..'. "
+            "The test expects the code 2"
+        )
+    if "invalid" not in result.stderr:
+        errors.append(
+            f"TC-29: the script reported '{result.stderr.strip()}'. "
+            "The test expects a report that names the invalid id"
+        )
+
+    result = run_task_cli(["use", ".."], str(TEMP))
+    if result.returncode != 2:
+        errors.append(
+            f"TC-29: the command use returned the code {result.returncode} for the id '..'. "
+            "The test expects the code 2"
+        )
+
+    write_state(path, json.loads(before))
+    return errors
+
+
+def check_the_sync_refuses_the_wrong_branch():
+    """Check TC-30. The command sync refuses to run when the root holds another branch."""
+    errors = []
+    project = make_git_project()
+
+    result = run_task_cli(["new", "The task with a wrong branch", "--branch", "task/TASK-001"], project)
+    if result.returncode != 0:
+        shutil.rmtree(project, ignore_errors=True)
+        return [f"TC-30: the command new failed ({result.stderr.strip()})"]
+
+    commit_on_the_trunk(project, {"trunk.txt": "trunk\n"}, "the trunk moves")
+    git_run(["checkout", "-q", "main"], project)
+
+    result = run_task_cli(["sync", "TASK-001"], project)
+    if result.returncode == 0:
+        errors.append(
+            "TC-30: the command sync returned the code 0 while the root held the trunk. "
+            f"The output: {result.stdout.strip()}"
+        )
+    if "root holds the branch" not in result.stderr:
+        errors.append(
+            f"TC-30: the command sync reported '{result.stderr.strip()}'. "
+            "The test expects a report that names the branch of the root"
+        )
+
+    shutil.rmtree(project, ignore_errors=True)
+    return errors
+
+
 def main():
     fixture.build(TEMP, FIRST_TASK)
 
@@ -997,6 +1164,11 @@ def main():
             check_init_keeps_the_behaviour,
             check_current_step,
             check_router_removes_the_templates,
+            check_the_script_refuses_a_skipped_phase,
+            check_the_reset_clears_the_attempts,
+            check_the_verify_arms_the_implement,
+            check_the_task_id_is_validated,
+            check_the_sync_refuses_the_wrong_branch,
         ],
         CASES,
     )

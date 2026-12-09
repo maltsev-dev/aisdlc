@@ -242,6 +242,15 @@ def sync(task_id, root=None, branch=None):
         result["message"] = f"the branch '{branch}' does not exist"
         return result
 
+    current = current_branch(root)
+    if current and current != branch:
+        result["status"] = "failed"
+        result["message"] = (
+            f"the root holds the branch '{current}'. "
+            f"Check the branch of the task '{branch}' out first"
+        )
+        return result
+
     trunk = trunk_of(root)
     result["trunk"] = trunk
     if not trunk:
@@ -296,6 +305,14 @@ def prepare(task_id, root=None, cwd=None, branch=None):
         result["message"] = (
             f"the command must not run on the trunk '{current}'. "
             "Check the branch of the task out first"
+        )
+        return result
+
+    if current and current != branch:
+        result["status"] = "failed"
+        result["message"] = (
+            f"the root holds the branch '{current}'. "
+            f"Check the branch of the task '{branch}' out first"
         )
         return result
 

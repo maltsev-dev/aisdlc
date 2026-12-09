@@ -12,7 +12,7 @@
     "qa-plan": "The QA plan covers the new behaviour and the regressions."
   },
   "specializations": {
-    "backend": ["api", "endpoint", "database", "migration", "queue", "worker", "api", "бэкенд"],
+    "backend": ["api", "endpoint", "database", "migration", "queue", "worker", "бэкенд"],
     "frontend": ["ui", "component", "css", "browser", "e2e", "дизайн", "фронтенд"]
   }
 }

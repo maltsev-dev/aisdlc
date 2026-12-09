@@ -5,7 +5,7 @@
     "refactor", "restructure", "cleanup", "clean up", "rename", "extract", "reorganize",
     "рефактор", "переименовать", "вынести", "переструктурировать", "чистка"
   ],
-  "required_phases": ["research", "design"],
+  "required_phases": ["research", "design", "qa-plan"],
   "skipped_phases": [],
   "phase_notes": {
     "design": "The design fixes the target structure and the behaviour that must not change.",

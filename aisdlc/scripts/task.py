@@ -46,6 +46,11 @@ STEP_PATTERN = re.compile(r"^###\s+Step\s+(\S+?):", re.MULTILINE)
 LOG_ROW_PATTERN = re.compile(r"^\|\s*(S\d+)\s*\|(.*)$", re.MULTILINE)
 DONE_STATUSES = ["done", "complete", "completed"]
 
+
+def valid_task_id(task_id):
+    """Return True when the id of the task holds the form of the framework."""
+    return bool(TASK_ID_PATTERN.match(str(task_id or "")))
+
 SKILL_OF_PHASE = {
     "route": "route",
     "enrich": "enrich",
@@ -55,6 +60,16 @@ SKILL_OF_PHASE = {
     "plan": "plan",
     "implement": "implement",
     "verify": "verify",
+}
+
+PHASE_INPUTS = {
+    "enrich": ["00-context.md"],
+    "research": ["00-context.md", "00-enrich.md"],
+    "design": ["00-context.md", "00-enrich.md", "02-research.md"],
+    "qa-plan": ["03-design.md"],
+    "plan": ["03-design.md", "04-qa-plan.md"],
+    "implement": ["06-plan.md"],
+    "verify": ["06-plan.md"],
 }
 
 
@@ -125,6 +140,7 @@ def route_command(task_id, state):
     """Return the command that starts the phase route. The command carries the request text."""
     title = (state.get("title") or "").strip()
     if title and title != task_id:
+        title = " ".join(title.split())
         return f"/aisdlc:route {task_id} {title}"
     return f"/aisdlc:route {task_id}"
 
@@ -197,10 +213,19 @@ def write_templates(task_dir, task_id):
 def create_task(title=None, task_type=None, size=None, branch=None):
     """Create the task directory, the state file, and the templates.
 
-    The function returns the path of the state file. The title of a new task
-    is the id of the task when the caller holds no title. The work happens in
-    the root working directory. The function creates no worktree.
+    The function returns the path of the state file. It returns None when the
+    branch of the task could not be created. The title of a new task is the id
+    of the task when the caller holds no title. The work happens in the root
+    working directory. The function creates no worktree.
     """
+    root = aisdlc.find_project_root()
+    branch_name = branch or worktree_store.current_branch(root)
+    if branch and branch != worktree_store.current_branch(root):
+        result = worktree_store.create_branch_checkout(branch, root)
+        if result["status"] == "failed":
+            print(f"task: the branch '{branch}' failed ({result['message']})", file=sys.stderr)
+            return None
+
     aisdlc.ensure_project_layout()
     task_id = next_task_id()
     task_dir = aisdlc.TASKS_DIR / task_id
@@ -208,13 +233,7 @@ def create_task(title=None, task_type=None, size=None, branch=None):
     if not title:
         title = task_id
 
-    root = aisdlc.find_project_root()
     base_commit = worktree_store.head_commit(root)
-    branch_name = branch or worktree_store.current_branch(root)
-    if branch and branch != worktree_store.current_branch(root):
-        result = worktree_store.create_branch_checkout(branch, root)
-        if result["status"] == "failed":
-            print(f"task: the branch '{branch}' failed ({result['message']})", file=sys.stderr)
 
     phases = {
         aisdlc.ROUTE: {
@@ -232,9 +251,7 @@ def create_task(title=None, task_type=None, size=None, branch=None):
     }
     previous = aisdlc.ROUTE
     for name in aisdlc.PHASES:
-        inputs = list(aisdlc.ARTIFACTS.get(previous, []))
-        if name == "research" and "00-context.md" not in inputs:
-            inputs.insert(0, "00-context.md")
+        inputs = list(PHASE_INPUTS.get(name, []))
         phases[name] = {
             "status": "pending",
             "artifact": artifact_of(name),
@@ -553,6 +570,9 @@ def command_new(args):
     if branch is None and args.current_branch:
         branch = worktree_store.current_branch(aisdlc.find_project_root())
     state_path = create_task(args.title, args.type, args.size, branch)
+    if state_path is None:
+        print("task: the task was not created. The branch of the task failed", file=sys.stderr)
+        return 1
     state = json.loads(state_path.read_text(encoding="utf-8"))
     task_id = state["task_id"]
     print(f"task: {task_id} created")
@@ -582,7 +602,8 @@ def command_branch(args):
     """Set the branch of the task. The command checks the branch out in the root.
 
     The command records the branch and the base commit in the state of the task.
-    The plugin creates no worktree.
+    The plugin creates no worktree. The command takes the lock of the task, so
+    that it never loses a write of another session.
     """
     task_dir = aisdlc.TASKS_DIR / args.task_id
     if not task_dir.is_dir():
@@ -591,21 +612,30 @@ def command_branch(args):
 
     root = aisdlc.find_project_root()
     state_path = task_dir / "state.json"
-    state = aisdlc.load_state(task_dir) or {}
 
-    if args.branch:
-        result = worktree_store.create_branch_checkout(args.branch, root)
-        if result["status"] == "failed":
-            print(f"task: the branch '{args.branch}' failed ({result['message']})", file=sys.stderr)
-            return 1
-        branch = args.branch
-    else:
-        branch = worktree_store.current_branch(root)
+    try:
+        with store.task_lock(args.task_id):
+            state = aisdlc.load_state(task_dir) or {}
 
-    state["branch"] = branch
-    if not state.get("base_commit"):
-        state["base_commit"] = worktree_store.head_commit(root)
-    store.write_state_atomic(state_path, state)
+            if args.branch:
+                result = worktree_store.create_branch_checkout(args.branch, root)
+                if result["status"] == "failed":
+                    print(
+                        f"task: the branch '{args.branch}' failed ({result['message']})",
+                        file=sys.stderr,
+                    )
+                    return 1
+                branch = args.branch
+            else:
+                branch = worktree_store.current_branch(root)
+
+            state["branch"] = branch
+            if not state.get("base_commit"):
+                state["base_commit"] = worktree_store.head_commit(root)
+            store.write_state_atomic(state_path, state)
+    except TimeoutError as exc:
+        print(f"task: the task is locked ({exc})", file=sys.stderr)
+        return 1
 
     print(f"task: the branch of the task '{args.task_id}' is '{branch}'")
     print(f"branch: {branch}")
@@ -862,6 +892,16 @@ def main():
     if not getattr(args, "func", None):
         parser.print_help()
         return 2
+
+    task_id = getattr(args, "task_id", None)
+    if task_id is not None and not valid_task_id(task_id):
+        print(
+            f"task: the task id '{task_id}' is invalid. "
+            f"The rule: the id of a task holds the form 'TASK-001'",
+            file=sys.stderr,
+        )
+        return 2
+
     return args.func(args)
 
 

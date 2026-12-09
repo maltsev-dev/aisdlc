@@ -40,7 +40,7 @@ def check_task(task_dir):
     for phase_name, file_names in aisdlc.ARTIFACTS.items():
         phase = phases.get(phase_name, {})
         status = phase.get("status")
-        files = phase.get("artifacts") or [file_names[-1]]
+        files = phase.get("artifacts") or list(file_names)
 
         if status == "skipped":
             continue
@@ -82,6 +82,14 @@ def check_task(task_dir):
                 errors.append(
                     f"{task_dir.name}: the file '{file_name}' holds the marker of the template. "
                     f"The rule: the phase '{phase_name}' wrote its artifact. "
+                    f"The file holds no marker. The marker is '{aisdlc.TEMPLATE_MARKER}'"
+                )
+
+            if status in ["approved", "completed"] and aisdlc.TEMPLATE_MARKER in text:
+                errors.append(
+                    f"{task_dir.name}: the file '{file_name}' holds the marker of the template "
+                    f"while the phase '{phase_name}' holds the status '{status}'. "
+                    f"The rule: a closed phase wrote its artifact. "
                     f"The file holds no marker. The marker is '{aisdlc.TEMPLATE_MARKER}'"
                 )
 
@@ -140,6 +148,18 @@ SUGGESTION_PATTERN = re.compile(
     r"\b(should|recommend|propose|suggest|better to|ought to|we can|let us)\b", re.IGNORECASE
 )
 
+def looks_like_path(value):
+    """Return True when the text names a path of a file.
+
+    The rule of the sources reads a backticked text that ends with a number.
+    The text `postgres:5432` holds no path. The rule reads a path only when
+    the text holds a separator or a point, and holds no space.
+    """
+    text = str(value).strip()
+    if not text or " " in text:
+        return False
+    return "/" in text or "." in text
+
 
 def check_research_blindness(task_dir):
     """Check that the research artifact holds facts and no proposals."""
@@ -168,6 +188,8 @@ def check_sources(task_dir):
         return errors
     text = research.read_text(encoding="utf-8")
     for rel_path, line in aisdlc.SOURCE_PATTERN.findall(text):
+        if not looks_like_path(rel_path):
+            continue
         source = Path(rel_path)
         # The term 'ntpath.isabs' catches an absolute Windows path on a POSIX system.
         # The check then behaves the same on every platform.

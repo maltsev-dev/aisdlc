@@ -11,6 +11,7 @@ Usage:
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -20,6 +21,13 @@ import cleanup  # noqa: E402
 import store  # noqa: E402
 import transition  # noqa: E402
 import worktree as worktree_store  # noqa: E402
+
+TASK_ID_PATTERN = re.compile(r"^TASK-\d+$")
+
+
+def valid_task_id(task_id):
+    """Return True when the id of the task holds the form of the framework."""
+    return bool(TASK_ID_PATTERN.match(str(task_id or "")))
 
 
 def update_front_matter(path, status, approved_by):
@@ -103,6 +111,33 @@ def commit_is_valid(task_id, commit):
     return worktree_store.contains(root, branch, commit)
 
 
+def arm_repair_phase(state, task_dir, actor):
+    """Arm the phase that repairs the findings of the review. Return the name of the phase.
+
+    The phase `verify` holds the status `review_required` while the review holds
+    the open findings. The task returns to the phase `implement`, because the
+    repair of a finding changes the code. The function arms the phase when the
+    task holds it. It returns an empty string when the task holds no phase
+    `implement` or when the routing skips the phase.
+    """
+    target = "implement"
+    phases = state.get("phases") or {}
+    record = phases.get(target)
+    if not isinstance(record, dict):
+        return ""
+    if record.get("status") == "skipped":
+        return ""
+    transition.apply_phase_status(
+        state,
+        task_dir,
+        target,
+        "queued",
+        actor=actor,
+        notes="The phase waits for the repair of the findings of the review.",
+    )
+    return target
+
+
 def main():
     parser = argparse.ArgumentParser(description="Move the task to the next phase.")
     parser.add_argument("task_id")
@@ -114,6 +149,14 @@ def main():
     parser.add_argument("--notes", default="")
     parser.add_argument("--arm-next", action="store_true")
     args = parser.parse_args()
+
+    if not valid_task_id(args.task_id):
+        print(
+            f"advance-state: the task id '{args.task_id}' is invalid. "
+            f"The rule: the id of a task holds the form 'TASK-001'",
+            file=sys.stderr,
+        )
+        return 2
 
     task_dir = aisdlc.TASKS_DIR / args.task_id
     if not task_dir.is_dir():
@@ -153,9 +196,18 @@ def main():
                 )
                 return 1
 
+            if args.status == "skipped" and args.phase in aisdlc.routed_phases(state):
+                print(
+                    f"advance-state: the phase '{args.phase}' runs in the routing of the task. "
+                    f"The status 'skipped' closes a phase that the routing leaves out. "
+                    f"The rule: the router marks the phases that it skips",
+                    file=sys.stderr,
+                )
+                return 1
+
             if args.status == "review_required":
-                count = int((phases.get(args.phase) or {}).get("attempts", 0) or 0) + 1
-                if count > aisdlc.MAX_ATTEMPTS:
+                count = int((phases.get(args.phase) or {}).get("attempts", 0) or 0)
+                if count + 1 > aisdlc.MAX_ATTEMPTS:
                     print(
                         f"advance-state: the phase '{args.phase}' has {count} attempts. The user must decide.",
                         file=sys.stderr,
@@ -221,7 +273,13 @@ def main():
                 )
                 return 1
 
+            record = state["phases"][args.phase]
+            if args.status == "in_progress":
+                record["attempts"] = 0
+
             armed = ""
+            if args.status == "review_required" and args.phase == "verify":
+                armed = arm_repair_phase(state, task_dir, args.actor)
             if args.arm_next:
                 armed = transition.arm_next_phase(state, task_dir, args.phase, args.actor)
 

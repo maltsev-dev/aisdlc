@@ -33,7 +33,15 @@ BOLD = "\033[1m"
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 SPINNER_ASCII = "|/-" + chr(92)
 
-WIDTH = int(os.environ.get("AISDLC_WIDTH", "0") or 0)
+def read_width():
+    """Return the width of the status line. Return 0 when the value is invalid."""
+    try:
+        return int(os.environ.get("AISDLC_WIDTH", "0") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+WIDTH = read_width()
 
 PHASE_ORDER = aisdlc.FLOW
 HUMAN_GATES = ["route", "enrich", "design", "plan"]

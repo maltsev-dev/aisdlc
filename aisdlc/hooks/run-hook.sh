@@ -18,4 +18,14 @@ if [ -z "$PY" ]; then
   exit 1
 fi
 
+if [ "$#" -lt 1 ] || [ -z "${1:-}" ]; then
+  echo "aisdlc: the script needs the name of the hook" >&2
+  exit 2
+fi
+
+if [ ! -f "$here/$1.py" ]; then
+  echo "aisdlc: the hook '$1' does not exist" >&2
+  exit 2
+fi
+
 exec "$PY" "$here/$1.py"
