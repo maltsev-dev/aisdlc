@@ -172,6 +172,7 @@ Rules:
 | `TASKS_DIR` | The folder of the tasks of the project. It sits under `aisdlc/docs/tasks`. |
 | `TEMPLATES_DIR` | The folder of the templates of the artifacts. It sits in `aisdlc/templates`. |
 | `TEMPLATE_MARKER` | The marker of a template. It sits in every template. |
+| `WRITTEN_STATUSES` | The statuses of the phases that wrote their artifact. The validator of the artifacts fails the file that kept the marker of the template. |
 | `allowed_transition` | The rule for a move between the phases. |
 
 Change the contract in that file. Do not repeat it in the Markdown. The other validators import the value.
