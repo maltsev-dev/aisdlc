@@ -89,7 +89,7 @@ The rules of the exploration:
 - The agent reads the structure, the signatures, and the imports first. It reads an implementation by parts.
 - The agent skips the generated code, the lock files, the bundles, and the folders of the dependencies.
 - The agent prefers a structural search over a text search when the tool exists.
-- The agent does not read `CLAUDE.md`, `AGENTS.md`, `README.md`, and the wiki. The conventions come from the code. The documents may hold stale data.
+- The agent does not read `CLAUDE.md` and `AGENTS.md`. The conventions come from the code. The documents may hold stale data.
 - The agent does not launch an agent of the type `aisdlc:researcher`. It launches no agent deeper than one level.
 
 The ban on the documents lives in the text of the agent. The file `aisdlc/docs/architecture/principles/researcher.md` stays unchanged. It holds the general rule to follow the conventions of the project. The text of the agent names the source of these conventions. The canonical file stays the source of truth for the roles.
