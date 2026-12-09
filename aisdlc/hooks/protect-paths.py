@@ -652,7 +652,7 @@ def main():
     plugin_blocked = is_plugin_protected(resolved, plugin_root) and not development_mode(project_root)
     owner_writes = phase_may_write(resolved, project_root)
     relative = relative_to_project(resolved, project_root)
-    if (is_project_protected(relative, patterns) and not owner_writes) or plugin_blocked:
+    if not owner_writes and (is_project_protected(relative, patterns) or plugin_blocked):
         print(f"phase-gate: the path '{resolved}' is protected. The user must change it.", file=sys.stderr)
         return 2
 

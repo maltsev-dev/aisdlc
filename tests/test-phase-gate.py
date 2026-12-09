@@ -546,7 +546,7 @@ def check_content_guard_refuses_an_approval():
     if bash is None:
         return ["TC-71: the platform holds no shell that runs the hook"]
     task_dir = restore_task()
-    path = task_dir / "03-design.md"
+    path = TEMP / "draft.md"
     code, output = run_write_hook(bash, path, "---\nstatus: approved\n---\n")
     if code != 2:
         errors.append(
@@ -568,7 +568,7 @@ def check_content_guard_refuses_an_approver():
     if bash is None:
         return ["TC-72: the platform holds no shell that runs the hook"]
     task_dir = restore_task()
-    path = task_dir / "03-design.md"
+    path = TEMP / "draft.md"
     code, output = run_write_hook(bash, path, "---\napproved_by: demo-user\n---\n")
     if code != 2:
         errors.append(
@@ -590,7 +590,7 @@ def check_content_guard_allows_a_draft():
     if bash is None:
         return ["TC-73: the platform holds no shell that runs the hook"]
     task_dir = restore_task()
-    path = task_dir / "03-design.md"
+    path = TEMP / "draft.md"
     code, output = run_write_hook(bash, path, "---\nstatus: draft\n---\n")
     if code != 0:
         errors.append(
@@ -643,7 +643,7 @@ def check_content_guard_allows_no_approver():
     if bash is None:
         return ["TC-76: the platform holds no shell that runs the hook"]
     task_dir = restore_task()
-    path = task_dir / "03-design.md"
+    path = TEMP / "draft.md"
     code, output = run_write_hook(bash, path, "---\napproved_by: null\n---\n")
     if code != 0:
         errors.append(
